@@ -38,7 +38,7 @@ struct CalPoint {
  * Calibration data for one accelerometer's centripetal axis.
  * Two of these are stored in EEPROM (one per physical sensor).
  *
- * sizeof(AxisCal) on Teensy 4.1 (ARM, 4-byte float alignment):
+ * sizeof(AxisCal) on Teensy 4.0 (ARM, 4-byte float alignment):
  *   float zeroOffset    =  4 bytes
  *   CalPoint table[8]   = 64 bytes  (8 × 2 floats)
  *   uint8_t len         =  1 byte
@@ -88,19 +88,23 @@ struct AxisCal {
  * ─────────────
  * Starts at ACCEL_CAL_EEPROM_BASE.  Total footprint:
  *   2 sentinel bytes + 6 × sizeof(AxisCal) = 434 bytes.
- * Teensy 4.x provides 4284 bytes of emulated EEPROM — plenty of headroom.
+ * Teensy 4.0 provides 1080 bytes of emulated EEPROM, so this fits.
  * All multi-byte fields are written with EEPROM.put() (unlike PotatoMelt which
  * uses the single-byte EEPROM.write() on floats, silently corrupting them).
  *
  * CALIBRATION PROCEDURE (summary — details in main.cpp handleCalibration())
  * ─────────────────────────────────────────────────────────────────────────
- * Step 1  Zero-G capture — robot still, trigger captureZeroG():
+ * Step 1  Zero-G capture — robot still, trigger captureZeroG() (also runs
+ *         automatically at every boot; the EEPROM value is the fallback):
  *           Averages ACCEL_CAL_ZERO_SAMPLES reads per sensor, stores mean as
  *           zeroOffset.  Compensates for sensor DC bias and gravity component
  *           along the separation axis.
  *
  * Step 2  Per-RPM gain calibration — robot spinning at a stable RPM:
- *           a. Watch Serial: if "drift °/s" ≠ 0, the computed ω is wrong.
+ *           a. Needs a reference for the true heading. The "drift °/s" readout
+ *              came from the magnetometer, which is disabled, so for now
+ *              this step has no signal and only Step 1 is useful.
+ *              (With the magnetometer: if drift ≠ 0, the computed ω is wrong.)
  *           b. Tap sticks to nudge workingFactor up/down until drift ≈ 0.
  *           c. Trigger commitPoint() — records the current G reading and
  *              factor for both sensors simultaneously.

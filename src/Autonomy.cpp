@@ -1,16 +1,16 @@
 #include "Autonomy.h"
+#include "Receiver.h"
 #include <math.h>
 
-// ─── RC channel µs ranges (must match robot.move() expectations) ──────────────
-static constexpr float CH1_LO = 994.0f,  CH1_HI = 2014.0f;   // lateral
-static constexpr float CH2_LO = 990.0f,  CH2_HI = 2010.0f;   // forward
-static constexpr float CH3_LO = 1000.0f, CH3_HI = 2014.0f;   // throttle
-static constexpr float CH4_LO = 994.0f,  CH4_HI = 2014.0f;   // rudder/turn
+// ─── RC channel µs ranges (CrsfReceiver outputs exactly RC_MIN..RC_MAX) ──────
+static constexpr float CH1_LO = RC_MIN, CH1_HI = RC_MAX;   // lateral
+static constexpr float CH2_LO = RC_MIN, CH2_HI = RC_MAX;   // forward
+static constexpr float CH3_LO = RC_MIN, CH3_HI = RC_MAX;   // throttle
 
-static constexpr float CH1_MID  = (CH1_LO + CH1_HI) * 0.5f;  // 1504
+static constexpr float CH1_MID  = (CH1_LO + CH1_HI) * 0.5f;  // 1500
 static constexpr float CH2_MID  = (CH2_LO + CH2_HI) * 0.5f;  // 1500
-static constexpr float CH1_HALF = (CH1_HI - CH1_LO) * 0.5f;  // 510
-static constexpr float CH2_HALF = (CH2_HI - CH2_LO) * 0.5f;  // 510
+static constexpr float CH1_HALF = (CH1_HI - CH1_LO) * 0.5f;  // 500
+static constexpr float CH2_HALF = (CH2_HI - CH2_LO) * 0.5f;  // 500
 
 // AUTO state-machine timings
 static constexpr uint32_t OPP_LOST_MS  = 1500;   // ms — leave ATTACK if opponent unseen

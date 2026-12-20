@@ -20,7 +20,7 @@ void CrsfReceiver::init(uint32_t baud) {
         _channels[i] = RC_MID;
     }
 
-    // Serial5: Pin 21 (RX5), Pin 20 (TX5) on Teensy 4.1.
+    // Serial5: Pin 21 (RX5), Pin 20 (TX5) on Teensy 4.0.
     // Serial1 (pin 0) is occupied by ESC 1 telemetry (ESCCMD index 0) —
     // using Serial5 here avoids that conflict.
     // Physical change: move the receiver TX wire from pin 0 → pin 21.

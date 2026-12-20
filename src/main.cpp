@@ -40,7 +40,7 @@ Autonomy                 autonomy;
 unsigned currentTime = 0;
 
 // ─── Accelerometer calibration mode ──────────────────────────────────────────
-// How to enter:  hold CH6 (channels[5]) above 1700 µs for 2 seconds while
+// How to enter:  hold CH9 (channels[8]) above 1700 µs for 2 seconds while
 //                throttle (CH3, channels[2]) is at minimum (< 1100 µs).
 // While in cal mode the main drive loop does NOT run (robot stays still).
 // RC channel assignments in this block — adjust to match your transmitter:
@@ -168,13 +168,13 @@ void handleCalibration(const uint16_t* ch) {
         //     prevPrintMs  = now;
         // }
 
-        Serial.printf("[CalMode] factor=%+.4f  ω=%.1frad/s  G0=%+.2fg  G1=%+.2fg  drift=%+.1f°/s\n",
+        (void)driftDegPerSec;  // only set by the magnetometer block above, so not printed
+        Serial.printf("[CalMode] factor=%+.4f  ω=%.1frad/s  G0=%+.2fg  G1=%+.2fg\n",
                       accelCal.workingFactor(),
                       estimator.getOmega(),
                       (float)accelerometers.fetchXYZ1().x(),
-                      (float)accelerometers.fetchXYZ2().x(),
-                      driftDegPerSec);
-        Serial.println("  [←→]=factor  [CH2 back 2s]=zero-G  [CH6 hold 2s]=commit  [CH6 hold 4s]=clear  [CH6 fwd 2s]=exit+save");
+                      (float)accelerometers.fetchXYZ2().x());
+        Serial.println("  [←→]=factor  [CH2 back 2s]=zero-G  [CH9 high 2s]=commit  [CH9 high 4s]=clear  [CH9 low 2s]=exit+save");
     }
 }
 
@@ -183,6 +183,33 @@ CrsfStatus status;
 
 const int YELLOW_LED_PIN = 5;   // was 8 — pin 8 is DShot ch2 output, moved to free pin 5
 const int GREEN_LED_PIN = 6;
+
+// True once the arm switch has been turned on with the throttle low.
+// Cleared by the switch going off, a radio dropout, or calibration mode.
+static bool armLatched = false;
+
+// Telemetry + heading LED. Runs whether armed or not, so the dashboard and
+// LED work on the bench. The LED is lit while the robot's "forward" is within
+// ±22.5° of the estimated angle 0, the direction full forward stick pushes.
+static void reportStatus(uint32_t t_us, const uint16_t* chans, bool rcLost) {
+    telemetry.update(t_us, chans, rcLost);   // rate-limited inside
+    float a = estimator.getAngle();
+    bool lit = a < PI/8 || a > 15*PI/8;
+    digitalWrite(GREEN_LED_PIN, lit ? HIGH : LOW);
+    digitalWrite(YELLOW_LED_PIN, lit ? HIGH : LOW);
+}
+
+// Tank stick [-1, 1] → motor command. Inside a small deadband: stop. Past it the
+// command starts at MOTOR_MIN_THROTTLE (Motor::on drops anything lower) and
+// rises to TANK_POWER_SCALE at full stick.
+static float tankOut(float stick) {
+    const float DEADBAND = 0.05f;
+    float m = fabsf(stick);
+    if (m < DEADBAND) return 0.0f;
+    float out = MOTOR_MIN_THROTTLE
+              + (m - DEADBAND) / (1.0f - DEADBAND) * (TANK_POWER_SCALE - MOTOR_MIN_THROTTLE);
+    return copysignf(out, stick);
+}
 
 void setup() {
     Serial.begin(9600);
@@ -253,6 +280,9 @@ void setup() {
 
 
 void loop() {
+    static uint32_t loopCount = 0;
+    loopCount++;
+
     // Drain all pending DShot tics. Calling tic() once per loop is insufficient
     // when the loop runs slower than the 500 Hz timer — tic_pend accumulates and
     // the ESCCMD watchdog (125 missed tics = 250 ms) disarms the ESCs.
@@ -261,6 +291,7 @@ void loop() {
     }
     rc.fetch(channels, &status);
     if (rc.isLost()) {
+        armLatched = false;   // after the link returns, re-arm with throttle low
         accelerometers.refresh();
         // mag.update(micros());   // ACCEL-ONLY
         estimator.update(micros());
@@ -273,37 +304,49 @@ void loop() {
         const float alpha = 0.1f;
         float angleDeg = estimator.getAngle() * (180.0f / PI);
         float omegaRad = estimator.getOmega();
+        // Filters update every loop; printing is limited to 100 Hz so the
+        // serial output doesn't slow the loop (still plenty for Teleplot).
+        static uint32_t lastLostPrintMs = 0;
+        bool printNow = millis() - lastLostPrintMs >= 10;
+        if (printNow) lastLostPrintMs = millis();
         if (accelerometers.isAccel1()) {
             Vec3d a1 = accelerometers.fetchXYZ1();
             f1x += alpha*((float)a1.x()-f1x); f1y += alpha*((float)a1.y()-f1y); f1z += alpha*((float)a1.z()-f1z);
+            if (printNow) {
             Serial.printf("[Accel1] x=%8.3f y=%8.3f z=%8.3f  lpf=%8.3f %8.3f %8.3f\n", (float)a1.x(), (float)a1.y(), (float)a1.z(), f1x, f1y, f1z);
             Serial.printf(">A1x:%.3f\n>A1y:%.3f\n>A1z:%.3f\n", (float)a1.x(), (float)a1.y(), (float)a1.z());
             Serial.printf(">A1xf:%.3f\n>A1yf:%.3f\n>A1zf:%.3f\n", f1x, f1y, f1z);
-        } else {
+            }
+        } else if (printNow) {
             Serial.println("[Accel1] NOT FOUND");
         }
         if (accelerometers.isAccel2()) {
             Vec3d a2 = accelerometers.fetchXYZ2();
             f2x += alpha*((float)a2.x()-f2x); f2y += alpha*((float)a2.y()-f2y); f2z += alpha*((float)a2.z()-f2z);
+            if (printNow) {
             Serial.printf("[Accel2] x=%8.3f y=%8.3f z=%8.3f  lpf=%8.3f %8.3f %8.3f\n", (float)a2.x(), (float)a2.y(), (float)a2.z(), f2x, f2y, f2z);
             Serial.printf(">A2x:%.3f\n>A2y:%.3f\n>A2z:%.3f\n", (float)a2.x(), (float)a2.y(), (float)a2.z());
             Serial.printf(">A2xf:%.3f\n>A2yf:%.3f\n>A2zf:%.3f\n", f2x, f2y, f2z);
-        } else {
+            }
+        } else if (printNow) {
             Serial.println("[Accel2] NOT FOUND");
         }
-        Serial.printf("[Angle]  %7.2f deg  omega=%7.2f rad/s\n", angleDeg, omegaRad);
-        Serial.printf(">angle:%.2f\n>omega:%.2f\n", angleDeg, omegaRad);
-        telemetry.update(micros(), nullptr, true);
+        if (printNow) {
+            Serial.printf("[Angle]  %7.2f deg  omega=%7.2f rad/s\n", angleDeg, omegaRad);
+            Serial.printf(">angle:%.2f\n>omega:%.2f\n", angleDeg, omegaRad);
+        }
+        reportStatus(micros(), nullptr, true);
         return;
     }
 
     // ── Calibration mode entry ────────────────────────────────────────────────
-    // Hold CH6 (channels[5]) above 1700 µs for 2 s while throttle is low (< 1100).
+    // Hold CH9 (channels[8]) above 1700 µs for 2 s while throttle is low (< 1100).
     if (!inCalMode) {
         if (channels[CAL_ENTRY_CH] > 1700 && channels[2] < 1100) {
             if (calEntryStartMs == 0) calEntryStartMs = millis();
             if (millis() - calEntryStartMs >= 2000) {
                 inCalMode = true;
+                armLatched = false;   // re-arming after cal mode needs throttle low again
                 calEntryStartMs = 0;
                 calSaveStartMs  = 0;
                 calExitStartMs  = 0;
@@ -381,14 +424,22 @@ void loop() {
 // #endif
 
     // ── Arm / Disarm (CH5) ───────────────────────────────────────────────────
-    bool armed = channels[ARM_CH] >= ARM_THRESHOLD;
-    if (!armed) {
+    // Armed = switch on AND it was turned on with the throttle low (see Config.h).
+    bool armSwitch = channels[ARM_CH] >= ARM_THRESHOLD;
+    if (!armSwitch)                                           armLatched = false;
+    else if (!armLatched && channels[2] < ARM_THROTTLE_MAX_US) armLatched = true;
+    if (!armLatched) {
         static uint32_t lastDisarmMs = 0;
         if (millis() - lastDisarmMs >= 1000) {
             lastDisarmMs = millis();
-            Serial.printf("[Disarmed] ch5=%d (need >=%d to arm)\n",
-                          channels[ARM_CH], ARM_THRESHOLD);
+            if (armSwitch)
+                Serial.printf("[Disarmed] lower throttle to arm (ch3=%d, need <%d)\n",
+                              channels[2], ARM_THROTTLE_MAX_US);
+            else
+                Serial.printf("[Disarmed] ch5=%d (need >=%d to arm)\n",
+                              channels[ARM_CH], ARM_THRESHOLD);
         }
+        reportStatus(currentTime, channels, false);
         return;
     }
 
@@ -405,14 +456,17 @@ void loop() {
     robot.spinReversed = channels[SPIN_DIR_CH] < SPIN_DIR_THRESHOLD;
 
     if (cmd.isTank) {
-        motors.on(cmd.left * TANK_POWER_SCALE, cmd.right * TANK_POWER_SCALE);
+        motors.on(tankOut(cmd.left), tankOut(cmd.right));
     } else {
         robot.move(cmd.ch1_us, cmd.ch2_us, cmd.ch3_us);
     }
 
     static uint32_t lastDiagMs = 0;
     if (millis() - lastDiagMs >= 1000) {
-        lastDiagMs = millis();
+        uint32_t nowMs = millis();
+        Serial.printf("[Loop] %lu Hz\n", (unsigned long)(loopCount * 1000UL / (nowMs - lastDiagMs)));
+        loopCount  = 0;
+        lastDiagMs = nowMs;
         Serial.printf("[DSHOT] ISR0=%lu  ISR1=%lu\n",
                       (unsigned long)DSHOT_isr_count[0],
                       (unsigned long)DSHOT_isr_count[1]);
@@ -440,17 +494,6 @@ void loop() {
 //     }
 // #endif
 
-    telemetry.update(currentTime, channels, rc.isLost());  // stream to ESP32 (rate-limited)
-
-    // Heading LED: lit while the robot's "forward" is within ±22.5° of the
-    // estimated angle 0, so the driver can see which way it will translate.
-    if (robot.theta < PI/8 || robot.theta > 15*PI/8) {
-        digitalWrite(GREEN_LED_PIN, HIGH);
-        digitalWrite(YELLOW_LED_PIN, HIGH);
-    }
-    else {
-        digitalWrite(GREEN_LED_PIN, LOW);
-        digitalWrite(YELLOW_LED_PIN, LOW);
-    }
+    reportStatus(currentTime, channels, false);  // telemetry to ESP32 + heading LED
 
 }

@@ -5,6 +5,12 @@
 // ω² = a / r comes out in rad²/s² with r in metres.
 static constexpr float G_TO_MPS2 = 9.80665f;
 
+// Smoothing time constants. Applied per second rather than per loop, so the
+// filtering doesn't change with loop speed. Both equal the old per-loop
+// weights (0.8/0.2 and 0.9/0.1) at a 1 kHz loop.
+static constexpr float OMEGA_FILTER_TAU_S  = 0.004f;  // two-sensor ω
+static constexpr float SINGLE_FILTER_TAU_S = 0.009f;  // single-sensor accel
+
 // ACCEL-ONLY: magnetometer and its fusion gain removed
 // AngleEstimator::AngleEstimator(AccelerometerManager& accel,
 //                                MagnetometerTracker&  mag,
@@ -69,7 +75,7 @@ void AngleEstimator::update(uint32_t t_us) {
         if (omegaSq > 0.0f) {
             // Gentle low-pass on ω to smooth sensor noise.
             float omegaRaw = sqrtf(omegaSq);
-            _omega = 0.8f * _omega + 0.2f * omegaRaw;
+            _omega += dt / (OMEGA_FILTER_TAU_S + dt) * (omegaRaw - _omega);
         }
         // omegaSq ≤ 0 → robot is not yet spinning (or sign convention is flipped);
         // hold the previous _omega until a valid reading arrives.
@@ -79,7 +85,7 @@ void AngleEstimator::update(uint32_t t_us) {
         // Use the NTU normal component (centripetal direction) and treat _y1 as
         // the fixed spin radius (11.3 mm from centre to sensor chip).
         float normalAccel = (float)_accel->fetchXYZ().x();  // centripetal ≈ sensor x (right axis)
-        _filteredAccel    = 0.9f * _filteredAccel + 0.1f * normalAccel;
+        _filteredAccel   += dt / (SINGLE_FILTER_TAU_S + dt) * (normalAccel - _filteredAccel);
         _omega = sqrtf(fmaxf(_filteredAccel * G_TO_MPS2 / _y1, 0.0f));
     }
 

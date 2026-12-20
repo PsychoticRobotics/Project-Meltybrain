@@ -49,9 +49,9 @@ struct DriveCommand {
     float left;          // left  motor throttle, [-1, 1]
     float right;         // right motor throttle, [-1, 1]
     // MELTY fields (raw µs values)
-    float ch1_us;        // lateral channel   (range 994–2014)
-    float ch2_us;        // forward channel   (range 990–2010)
-    float ch3_us;        // spin throttle     (range 1000–2014)
+    float ch1_us;        // lateral channel   (µs, RC_MIN–RC_MAX)
+    float ch2_us;        // forward channel   (µs, RC_MIN–RC_MAX)
+    float ch3_us;        // spin throttle     (µs, RC_MIN–RC_MAX)
 };
 
 // ─── Autonomy ─────────────────────────────────────────────────────────────────

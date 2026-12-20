@@ -30,7 +30,7 @@ class Accelerometer {
 public:
     bool initialized = false;
 
-    void init(int addr);
+    bool init(int addr, uint8_t* idOut = nullptr);  // false if the chip doesn't answer
     Vec3d fetch();
     void setAdjustment(Vec3d offset, Vec3d scale);
 private:
@@ -75,13 +75,15 @@ public:
     Vec3d fetchRawXYZ2() const { return _raw2; }
 
     /**
-     * Zero-G offset capture (blocking, ~400 ms).
+     * Zero-G offset capture (blocking, ~400 ms). Runs at every boot.
+     * If any axis averages more than ACCEL_ZERO_MAX_G the capture is rejected
+     * and the offsets loaded from EEPROM are kept. Returns true if stored.
      * Reads ACCEL_CAL_ZERO_SAMPLES raw samples from each sensor's separation
      * axis (y), averages them, and stores the result via cal.captureZero().
      * The robot MUST be completely stationary during this call.
      * The calibration manager must already be attached (attachCalibration).
      */
-    void captureZeroG();
+    bool captureZeroG();
 
 private:
     Accelerometer accel1;

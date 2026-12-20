@@ -4,7 +4,7 @@
 
 // ─── CRSF Protocol Constants ─────────────────────────────────────────────────
 // RadioMaster RP2 (ExpressLRS) outputs CRSF at 420000 baud, 8N1.
-// Wiring: Receiver TX pad  →  Teensy 4.1 Pin 21 (Serial5 RX)
+// Wiring: Receiver TX pad  →  Teensy 4.0 Pin 21 (Serial5 RX)
 //         Receiver GND     →  Teensy GND
 //         Receiver 5V pad  →  Teensy 5V (or regulated 3.3 V — check your RX)
 //

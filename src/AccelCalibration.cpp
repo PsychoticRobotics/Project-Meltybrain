@@ -6,16 +6,20 @@
 //  Offset  Size   Content
 //  ──────  ─────  ────────────────────────────────────────────────────────────
 //  0       1 B    Sentinel byte A (ACCEL_CAL_SENTINEL_A = 0xAC)
-//  1       1 B    Sentinel byte B (ACCEL_CAL_SENTINEL_B = 0xC1)
-//  2       72 B   AxisCal for sensor 0 (top accelerometer)
-//  74      72 B   AxisCal for sensor 1 (bottom accelerometer)
+//  1       1 B    Sentinel byte B (ACCEL_CAL_SENTINEL_B = 0xC4)
+//  2       72 B   x-axis AxisCal, sensor 0
+//  74      72 B   x-axis AxisCal, sensor 1
+//  146     72 B   y-axis AxisCal, sensor 0
+//  218     72 B   y-axis AxisCal, sensor 1
+//  290     72 B   z-axis AxisCal, sensor 0
+//  362     72 B   z-axis AxisCal, sensor 1
 //  ──────  ─────
-//  Total   146 B  (Teensy 4.1 provides 4 284 B of emulated EEPROM)
+//  Total   434 B  (Teensy 4.0 provides 1 080 B of emulated EEPROM)
 //
 // sizeof(AxisCal) = 4 (zeroOffset) + 8×8 (table) + 1 (len) + 1 (evictPos)
 //                + 2 (ARM 4-byte alignment padding) = 72 bytes.
-// If the compiler reports a different size the ADDR_CAL1 constant below will
-// automatically adjust via sizeof().
+// If the compiler reports a different size the addresses below adjust
+// automatically via sizeof().
 
 static constexpr uint16_t ADDR_SENTINEL = ACCEL_CAL_EEPROM_BASE;
 static constexpr uint16_t ADDR_CAL0     = ADDR_SENTINEL + 2;

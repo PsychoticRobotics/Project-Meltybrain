@@ -1,5 +1,6 @@
 #include "Robot.h"
 #include "Config.h"
+#include "Receiver.h"
 
 Robot::Robot(AngleEstimator& estimator, MotorManager& motors)
     : _estimator(&estimator), _motors(&motors) {}
@@ -14,19 +15,22 @@ bool Robot::isWithinHalfTurn(double theta, double direction) {
 }
 
 void Robot::move(float channel1, float channel2, float channel3) {
-    // Map receiver inputs to [-1, 1] / [0, 1]
-    channel1 = (channel1 - 994.0f)  / (2014.0f - 994.0f)  * 2.0f - 1.0f;
-    channel2 = (channel2 - 990.0f)  / (2010.0f - 990.0f)  * 2.0f - 1.0f;
-    channel3 = (channel3 - 1000.0f) / (2014.0f - 1000.0f);
+    // Map receiver µs (RC_MIN..RC_MAX, already clamped by CrsfReceiver) to
+    // [-1, 1] for the sticks and [0, 1] for the throttle.
+    const float half = (RC_MAX - RC_MIN) * 0.5f;
+    channel1 = constrain((channel1 - RC_MID) / half, -1.0f, 1.0f);
+    channel2 = constrain((channel2 - RC_MID) / half, -1.0f, 1.0f);
+    channel3 = (channel3 - RC_MIN) / (float)(RC_MAX - RC_MIN);
 
-    if (channel1 < -1.02 || channel1 > 1.02) channel1 = 0;
-    if (channel2 < -1.02 || channel2 > 1.02) channel2 = 0;
     if (channel3 < 0.05) channel3 = 0;
     if (channel3 > 1)    channel3 = 1;
 
     float throttle  = channel3;
     float direction = atan2(channel1, channel2);
     if (direction < 0) direction += 2 * PI;
+    // The estimated angle always counts up, but in reversed (CCW) spin the real
+    // heading counts down, so mirror the stick (right <-> left) to match.
+    if (spinReversed) direction = 2 * PI - direction;
     float magnitude = sqrtf(channel1 * channel1 + channel2 * channel2);
     if (magnitude > 1.0f) magnitude = 1.0f;
     magnitude *= MAX_DRIVE_MAGNITUDE;  // map full stick [0, 1] onto [0, MAX_DRIVE_MAGNITUDE]
@@ -43,7 +47,7 @@ void Robot::move(float channel1, float channel2, float channel3) {
     updateTheta();  // reads latest fused angle from AngleEstimator
 
     bool inHalf = isWithinHalfTurn(theta, direction);
-    if (spinReversed) inHalf = !inHalf;
+    if (spinReversed) inHalf = !inHalf;   // reversed spin also flips which way the speed difference pushes
     if (inHalf) {
         _motors->on(lo, hi);
     } else {

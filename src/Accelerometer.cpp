@@ -2,12 +2,24 @@
 #include "Config.h"
 #include <Wire.h>
 
-void Accelerometer::init(int addr) {
+static constexpr uint8_t LIS331_WHO_AM_I    = 0x0F;
+static constexpr uint8_t H3LIS331DL_ID      = 0x32;  // a missing chip reads 0xFF
+static constexpr float   ACCEL_ZERO_MAX_G   = 5.0f;  // larger at-rest average = bad capture
+
+bool Accelerometer::init(int addr, uint8_t* idOut) {
     base.setI2CAddr(addr);
     base.begin(LIS331::USE_I2C);
+    // Check the chip actually answers before trusting its readings.
+    uint8_t id = base.readReg(LIS331_WHO_AM_I);
+    if (idOut) *idOut = id;
+    if (id != H3LIS331DL_ID) {
+        initialized = false;
+        return false;
+    }
     base.setFullScale(LIS331::HIGH_RANGE);   // ±400 g range
     base.setODR(LIS331::DR_1000HZ);
     initialized = true;
+    return true;
 }
 
 // Set per-axis offset (additive) and scale (multiplicative) for this accelerometer.
@@ -43,16 +55,28 @@ Vec3d Accelerometer::fetch() {
 
 // ─── AccelerometerManager ────────────────────────────────────────────────────
 
+static void reportInit(const char* name, int addr, bool ok, uint8_t id) {
+    if (ok) Serial.printf("%s found at 0x%02X\n", name, addr);
+    else    Serial.printf("WARNING: %s NOT FOUND at 0x%02X (WHO_AM_I=0x%02X, expected 0x%02X)\n",
+                          name, addr, id, H3LIS331DL_ID);
+}
+
 void AccelerometerManager::init(int addr1, int addr2) {
-    accel1.init(addr1);
-    Serial.println("Accelerometer 1 initialized at 0x" + String(addr1, HEX));
-    accel2.init(addr2);
-    Serial.println("Accelerometer 2 initialized at 0x" + String(addr2, HEX));
+    uint8_t id1 = 0, id2 = 0;
+    bool ok1 = accel1.init(addr1, &id1);
+    bool ok2 = accel2.init(addr2, &id2);
+    reportInit("Accelerometer 1", addr1, ok1, id1);
+    reportInit("Accelerometer 2", addr2, ok2, id2);
+    if (!ok1)
+        Serial.println("WARNING: no accelerometer 1 — spin speed and heading are unavailable.");
+    else if (!ok2)
+        Serial.println("WARNING: running on accelerometer 1 alone (single-sensor fallback).");
 }
 
 void AccelerometerManager::init(int addr) {
-    accel1.init(addr);
-    Serial.println("Accelerometer initialized at 0x" + String(addr, HEX));
+    uint8_t id = 0;
+    bool ok = accel1.init(addr, &id);
+    reportInit("Accelerometer", addr, ok, id);
 }
 
 // Set per-accelerometer adjustments independently.
@@ -111,8 +135,8 @@ Vec3d AccelerometerManager::fetchXYZ2() { return _cache2; }
 // the cached / calibrated path so the capture is self-consistent), averages them,
 // and stores the result via the attached calibration manager.
 // The robot MUST be stationary during this call.
-void AccelerometerManager::captureZeroG() {
-    if (!accel1.initialized || !_cal) return;
+bool AccelerometerManager::captureZeroG() {
+    if (!accel1.initialized || !_cal) return false;
 
     Serial.println("[AccelCal] Capturing zero-G — keep robot still for ~400 ms...");
 
@@ -134,6 +158,17 @@ void AccelerometerManager::captureZeroG() {
     }
 
     float n = (float)ACCEL_CAL_ZERO_SAMPLES;
+
+    // Reject a capture that can't be a robot at rest (a hard knock or a
+    // misbehaving sensor) and keep the offsets that were loaded from EEPROM.
+    float means[6] = { sumX0/n, sumY0/n, sumZ0/n, sumX1/n, sumY1/n, sumZ1/n };
+    for (float m : means) {
+        if (fabsf(m) > ACCEL_ZERO_MAX_G) {
+            Serial.printf("[AccelCal] Zero-G REJECTED (an axis averaged %+.1f g) — keeping saved offsets.\n", m);
+            return false;
+        }
+    }
+
     _cal->captureZero (0, sumX0 / n);
     _cal->captureZero (1, dual ? sumX1 / n : sumX0 / n);
     _cal->captureZeroY(0, sumY0 / n);
@@ -142,5 +177,6 @@ void AccelerometerManager::captureZeroG() {
     _cal->captureZeroZ(1, dual ? sumZ1 / n : sumZ0 / n);
 
     Serial.println("[AccelCal] Zero-G capture complete.");
+    return true;
 }
 

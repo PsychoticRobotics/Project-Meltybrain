@@ -3,21 +3,19 @@
 
 // Usage:
 //
-//   // One accelerometer (default 33 mm radius, single-sensor fallback):
-//   AngleEstimator estimator(accelerometers, mag);
+//   // Defaults: y1 = y2 = 11.3 mm (v1 board). With one accelerometer, y1 is
+//   // used as the spin radius for the single-sensor fallback.
+//   AngleEstimator estimator(accelerometers);
 //
-//   // Two accelerometers (differential ω — no hardcoded radius needed):
-//   // y1 = distance from geometric centre to the "top" sensor (metres)
-//   // y2 = distance from geometric centre to the "bottom" sensor (metres)
-//   AngleEstimator estimator(accelerometers, mag, /*y1=*/0.030f, /*y2=*/0.025f);
+//   // Other geometry: distance from the geometric centre to each sensor (m)
+//   AngleEstimator estimator(accelerometers, /*y1=*/0.0127f, /*y2=*/0.0127f);
 //
 //   setup():
 //     accelerometers.init(addr1, addr2);  // both sensors for dual mode
 //
 //   loop():
 //     accelerometers.refresh();
-//     mag.update(currentTime);
-//     estimator.update(currentTime);   // must come after both sensors
+//     estimator.update(currentTime);   // must come after refresh()
 //     float angle = estimator.getAngle();
 //     float omega = estimator.getOmega();
 

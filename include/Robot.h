@@ -1,5 +1,5 @@
-#ifndef SENSORFUSION_H
-#define SENSORFUSION_H
+#ifndef MELTYBRAIN_ROBOT_H
+#define MELTYBRAIN_ROBOT_H
 
 #include "AngleEstimator.h"
 #include "Motor.h"
@@ -22,4 +22,4 @@ private:
     MotorManager*   _motors;
 };
 
-#endif
+#endif // MELTYBRAIN_ROBOT_H

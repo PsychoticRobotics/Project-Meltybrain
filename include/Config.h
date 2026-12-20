@@ -19,6 +19,9 @@
 // CH5 (channels[4]): below threshold = disarmed (motors silenced).
 #define ARM_CH               4           // 0-based channel index (CH5)
 #define ARM_THRESHOLD     1500           // µs: below = disarmed, above = armed
+// Arming also needs the throttle (CH3) below this when the switch turns on, or
+// after a radio dropout, so the robot never spins up the moment it's armed.
+#define ARM_THROTTLE_MAX_US  1100
 
 // ─── Control mode selection ───────────────────────────────────────────────────
 // Wire a 3-position switch to CH6 (channels[5]) (~1000 / ~1500 / ~2000 µs):
@@ -35,7 +38,7 @@
 // ─── Melty translation ────────────────────────────────────────────────────────
 // Full stick is scaled down to this translation magnitude (hi - lo motor command).
 // Past it the tyres just slip harder: little extra speed, lots of lost spin.
-// v1: 0.36 (from tools/melty_sim.m).  1.0 = old behaviour (no cap).
+// v1: 0.36 (from melty_sim.m in Meltybrain-Sim).  1.0 = old behaviour (no cap).
 #define MAX_DRIVE_MAGNITUDE  0.36f
 
 // ─── Spin direction ───────────────────────────────────────────────────────────
@@ -50,7 +53,7 @@
 #define MOTOR_MIN_THROTTLE  0.05f
 
 // ─── Tank drive power scale ───────────────────────────────────────────────────
-#define TANK_POWER_SCALE  0.2f   // multiply tank throttle by this — set to 1.0f for full power
+#define TANK_POWER_SCALE  0.2f   // motor command at full tank stick — set to 1.0f for full power
 
 // ─── Autonomy tuning ──────────────────────────────────────────────────────────
 #define SPIN_UP_OMEGA     150.0f   // rad/s — "at operating speed" threshold
