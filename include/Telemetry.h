@@ -22,13 +22,16 @@
 // Forward declarations keep this header light — full definitions are only
 // needed in Telemetry.cpp.
 class AngleEstimator;
-class MagnetometerTracker;
+// class MagnetometerTracker;   // ACCEL-ONLY
 class MotorManager;
 
 class Telemetry {
 public:
+    // ACCEL-ONLY: magnetometer removed
+    // Telemetry(AngleEstimator& estimator,
+    //           MagnetometerTracker& mag,
+    //           MotorManager& motors);
     Telemetry(AngleEstimator& estimator,
-              MagnetometerTracker& mag,
               MotorManager& motors);
 
     void init();                                              // opens Serial4
@@ -50,7 +53,7 @@ private:
     void send(const TelemetryPacket& pkt);                    // frame + write
 
     AngleEstimator*      _estimator;
-    MagnetometerTracker* _mag;
+    // MagnetometerTracker* _mag;   // ACCEL-ONLY
     MotorManager*        _motors;
     uint32_t             _lastSend  = 0;
     float                _posX        = 0.0f;

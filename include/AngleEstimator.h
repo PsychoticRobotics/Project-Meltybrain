@@ -23,7 +23,7 @@
 //     // When dual: estimator.getCy() tracks the live spinning-centre y-offset
 
 #include "Accelerometer.h"
-#include "Magnetometer.h"
+// #include "Magnetometer.h"   // ACCEL-ONLY: magnetometer disabled
 
 class AngleEstimator {
 public:
@@ -34,11 +34,15 @@ public:
     //              When only one accelerometer is fitted, y1 is used as the spin
     //              radius for the single-sensor fallback.
     // fusionGain : magnetometer soft-correction weight per update (try 0.005)
+    // ACCEL-ONLY: magnetometer and its fusion gain removed from the constructor
+    // AngleEstimator(AccelerometerManager& accel,
+    //                MagnetometerTracker&  mag,
+    //                float y1         = 0.0113f,
+    //                float y2         = 0.0113f,
+    //                float fusionGain = 0.005f);
     AngleEstimator(AccelerometerManager& accel,
-                   MagnetometerTracker&  mag,
                    float y1         = 0.0113f,
-                   float y2         = 0.0113f,
-                   float fusionGain = 0.005f);
+                   float y2         = 0.0113f);
 
     void  update(uint32_t t_us);
 
@@ -62,11 +66,11 @@ public:
 
 private:
     AccelerometerManager* _accel;
-    MagnetometerTracker*  _mag;
+    // MagnetometerTracker*  _mag;   // ACCEL-ONLY
 
     float    _y1;            // physical distance from geometric centre to accel1 (m)
     float    _y2;            // physical distance from geometric centre to accel2 (m)
-    float    _fusionGain;
+    // float    _fusionGain;   // ACCEL-ONLY
 
     float    _angle         = 0.0f;
     float    _omega         = 0.0f;

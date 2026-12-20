@@ -1,14 +1,22 @@
 #include "AngleEstimator.h"
 #include <math.h>
 
+// ACCEL-ONLY: magnetometer and its fusion gain removed
+// AngleEstimator::AngleEstimator(AccelerometerManager& accel,
+//                                MagnetometerTracker&  mag,
+//                                float y1,
+//                                float y2,
+//                                float fusionGain)
+//     : _accel(&accel), _mag(&mag),
+//       _y1(y1), _y2(y2),
+//       _fusionGain(fusionGain),
+//       _r1(y1), _r2(y2)   // initial best-guess radii equal geometric distances
+// {}
 AngleEstimator::AngleEstimator(AccelerometerManager& accel,
-                               MagnetometerTracker&  mag,
                                float y1,
-                               float y2,
-                               float fusionGain)
-    : _accel(&accel), _mag(&mag),
+                               float y2)
+    : _accel(&accel),
       _y1(y1), _y2(y2),
-      _fusionGain(fusionGain),
       _r1(y1), _r2(y2)   // initial best-guess radii equal geometric distances
 {}
 
@@ -91,14 +99,15 @@ void AngleEstimator::update(uint32_t t_us) {
 
     _angle += _omega * dt;
 
-    // ── Magnetometer: slowly correct accumulated drift ─────────────────────────
-    // mag.update() must be called before this
-    if (_mag->isAngleValid()) {
-        float magAngle = _mag->getAngle(t_us);
-        // Wrap error to [-π, π] so correction always takes the short way around.
-        float error = fmodf(magAngle - _angle + 3.0f * PI, 2.0f * PI) - PI;
-        _angle += _fusionGain * error;
-    }
+    // ACCEL-ONLY: magnetometer drift correction disabled
+    // // ── Magnetometer: slowly correct accumulated drift ─────────────────────────
+    // // mag.update() must be called before this
+    // if (_mag->isAngleValid()) {
+    //     float magAngle = _mag->getAngle(t_us);
+    //     // Wrap error to [-π, π] so correction always takes the short way around.
+    //     float error = fmodf(magAngle - _angle + 3.0f * PI, 2.0f * PI) - PI;
+    //     _angle += _fusionGain * error;
+    // }
 
     // Wrap angle to [0, 2π]
     _angle = fmodf(_angle, 2.0f * PI);

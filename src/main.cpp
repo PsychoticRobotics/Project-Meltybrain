@@ -2,7 +2,7 @@
 #include "Autonomy.h"
 #include "Accelerometer.h"
 #include "AccelCalibration.h"
-#include "Magnetometer.h"
+// #include "Magnetometer.h"   ACCEL-ONLY: magnetometer disabled
 #include "AngleEstimator.h"
 #include "Motor.h"
 #include "../lib/teensyshot/ESCCMD.h"
@@ -10,28 +10,32 @@
 #include "Receiver.h"
 #include "Robot.h"
 #include "Telemetry.h"
-#include "IR.h"
-#if IR_MODE == 1
-#include "IRArena.h"
-#endif
+// ACCEL-ONLY: IR disabled
+// #include "IR.h"
+// #if IR_MODE == 1
+// #include "IRArena.h"
+// #endif
 #include <Wire.h>
 
 
 AccelerometerManager     accelerometers;
 AccelCalibrationManager  accelCal;
-MagnetometerTracker      mag;
-AngleEstimator           estimator(accelerometers, mag);
+// MagnetometerTracker      mag;   ACCEL-ONLY: magnetometer disabled
+// AngleEstimator           estimator(accelerometers, mag);
+AngleEstimator           estimator(accelerometers);
 MotorManager             motors;
 CrsfReceiver             rc;
 Robot                    robot(estimator, motors);
-Telemetry                telemetry(estimator, mag, motors);
+// Telemetry                telemetry(estimator, mag, motors);   ACCEL-ONLY: no magnetometer
+Telemetry                telemetry(estimator, motors);
 Autonomy                 autonomy;
-#if IR_MODE == 0
-IRBeaconTracker          beacons;
-IRSweep                  sweep;
-#else
-IRArenaTracker           arena;
-#endif
+// ACCEL-ONLY: IR disabled
+// #if IR_MODE == 0
+// IRBeaconTracker          beacons;
+// IRSweep                  sweep;
+// #else
+// IRArenaTracker           arena;
+// #endif
 
 unsigned previousTime = 0;
 unsigned currentTime = 0;
@@ -142,27 +146,28 @@ void handleCalibration(const uint16_t* ch) {
         // magnetometer heading.  This is the calibration signal — drive it to ≈0.
         //   drift > 0 → ω is over-estimated → reduce workingFactor (← stick left)
         //   drift < 0 → ω is under-estimated → increase workingFactor (→ stick right)
+        // ACCEL-ONLY: drift needs the magnetometer, so it always reads 0 now.
         float driftDegPerSec = 0.0f;
-        if (mag.isAngleValid()) {
-            static float    prevMagAngle = 0.0f;
-            static float    prevEstAngle = 0.0f;
-            static uint32_t prevPrintMs  = 0;
-            float dt = (now - prevPrintMs) * 0.001f;
-            if (dt > 0.1f && prevPrintMs != 0) {
-                float magDelta = mag.getAngle(micros()) - prevMagAngle;
-                float estDelta = estimator.getAngle()   - prevEstAngle;
-                // Wrap both deltas to [-π, π] to handle wrap-around at 0/2π.
-                auto wrap = [](float a) {
-                    while (a >  PI) a -= 2*PI;
-                    while (a < -PI) a += 2*PI;
-                    return a;
-                };
-                driftDegPerSec = wrap(estDelta - magDelta) * (180.0f / PI) / dt;
-            }
-            prevMagAngle = mag.getAngle(micros());
-            prevEstAngle = estimator.getAngle();
-            prevPrintMs  = now;
-        }
+        // if (mag.isAngleValid()) {
+        //     static float    prevMagAngle = 0.0f;
+        //     static float    prevEstAngle = 0.0f;
+        //     static uint32_t prevPrintMs  = 0;
+        //     float dt = (now - prevPrintMs) * 0.001f;
+        //     if (dt > 0.1f && prevPrintMs != 0) {
+        //         float magDelta = mag.getAngle(micros()) - prevMagAngle;
+        //         float estDelta = estimator.getAngle()   - prevEstAngle;
+        //         // Wrap both deltas to [-π, π] to handle wrap-around at 0/2π.
+        //         auto wrap = [](float a) {
+        //             while (a >  PI) a -= 2*PI;
+        //             while (a < -PI) a += 2*PI;
+        //             return a;
+        //         };
+        //         driftDegPerSec = wrap(estDelta - magDelta) * (180.0f / PI) / dt;
+        //     }
+        //     prevMagAngle = mag.getAngle(micros());
+        //     prevEstAngle = estimator.getAngle();
+        //     prevPrintMs  = now;
+        // }
 
         Serial.printf("[CalMode] factor=%+.4f  ω=%.1frad/s  G0=%+.2fg  G1=%+.2fg  drift=%+.1f°/s\n",
                       accelCal.workingFactor(),
@@ -205,27 +210,29 @@ void setup() {
     rc.init();
     Serial.println("...Receiver Initialized.");
 
-    Serial.println("Initializing Magnetometer...");
-    if (!mag.init()) {
-        Serial.println("WARNING: Magnetometer not found — running on accelerometer only.");
-    } else {
-        Serial.println("...Magnetometer Initialized.");
-    }
+    // ACCEL-ONLY: magnetometer disabled
+    // Serial.println("Initializing Magnetometer...");
+    // if (!mag.init()) {
+    //     Serial.println("WARNING: Magnetometer not found — running on accelerometer only.");
+    // } else {
+    //     Serial.println("...Magnetometer Initialized.");
+    // }
 
-#if IR_MODE == 0
-    Serial.println("Initializing IR beacons...");
-    beacons.init();       // attaches interrupts on IR_BEACON_A_PIN and IR_BEACON_B_PIN
-    beacons.calibrate();  // first spin sets each beacon's phase automatically
-    sweep.init();         // sets up 36 kHz PWM emitter and sweep receiver interrupt
-    sweep.enable();       // start emitting — comment out if not using active sweep
-    Serial.println("...IR beacons Initialized.");
-#else
-    Serial.println("Initializing IR arena tracker...");
-    arena.init();
-    arena.setSquareArena(ARENA_SIZE_M);
-    arena.enable();
-    Serial.println("...IR arena tracker Initialized.");
-#endif
+    // ACCEL-ONLY: IR disabled
+// #if IR_MODE == 0
+//     Serial.println("Initializing IR beacons...");
+//     beacons.init();       // attaches interrupts on IR_BEACON_A_PIN and IR_BEACON_B_PIN
+//     beacons.calibrate();  // first spin sets each beacon's phase automatically
+//     sweep.init();         // sets up 36 kHz PWM emitter and sweep receiver interrupt
+//     sweep.enable();       // start emitting — comment out if not using active sweep
+//     Serial.println("...IR beacons Initialized.");
+// #else
+//     Serial.println("Initializing IR arena tracker...");
+//     arena.init();
+//     arena.setSquareArena(ARENA_SIZE_M);
+//     arena.enable();
+//     Serial.println("...IR arena tracker Initialized.");
+// #endif
 
     Serial.println("Initializing Telemetry link...");
     telemetry.init();
@@ -257,7 +264,7 @@ void loop() {
     rc.fetch(channels, &status);
     if (rc.isLost()) {
         accelerometers.refresh();
-        mag.update(micros());
+        // mag.update(micros());   // ACCEL-ONLY
         estimator.update(micros());
         static uint32_t lastLostMs = 0;
         if (millis() - lastLostMs >= 1000) {
@@ -316,7 +323,7 @@ void loop() {
     // ── Calibration mode active — skip drive logic ────────────────────────────
     if (inCalMode) {
         accelerometers.refresh();
-        mag.update(micros());
+        // mag.update(micros());   // ACCEL-ONLY
         estimator.update(micros());
         handleCalibration(channels);
         digitalWrite(GREEN_LED_PIN, HIGH);
@@ -325,45 +332,47 @@ void loop() {
     }
     currentTime = micros();
     accelerometers.refresh();       // 1. read accelerometer
-    mag.update(currentTime);        // 2. read magnetometer
-    estimator.update(currentTime);  // 3. fuse — must come after both sensors
+    // mag.update(currentTime);        // 2. read magnetometer   ACCEL-ONLY
+    estimator.update(currentTime);  // 2. estimate angle + omega from the accelerometers
 
-#if IR_MODE == 0
-    // 4. IR heading correction — runs after the estimator so it has fresh
-    //    angle/omega, and before robot.move() so the robot acts on the
-    //    corrected angle.
-    beacons.update(currentTime, estimator.getAngle(), estimator.getOmega());
-    if (beacons.hasHeadingFix()) {
-        estimator.correctAngle(IR_SNAP_GAIN * beacons.getHeadingError());
-        beacons.clearHeadingFix();
-    }
-    // Keep the sweep beacon filter in sync with the latest measured angles so
-    // confirmed beacon directions are excluded from unknown-target hits.
-    if (beacons.seenA()) sweep.setBeaconAPhase(beacons.getLastAngleA());
-    if (beacons.seenB()) sweep.setBeaconBPhase(beacons.getLastAngleB());
-    sweep.update(currentTime, estimator.getAngle(), estimator.getOmega());
-#else
-    // 4. IR arena heading + position — wall reflections replace external beacons.
-    arena.update(currentTime, estimator.getAngle(), estimator.getOmega());
-    if (arena.hasHeadingFix()) {
-        estimator.correctAngle(ARENA_SNAP_GAIN * arena.getHeadingError());
-        arena.clearHeadingFix();
-    }
-#endif
+    // ACCEL-ONLY: IR heading correction disabled
+// #if IR_MODE == 0
+//     // 4. IR heading correction — runs after the estimator so it has fresh
+//     //    angle/omega, and before robot.move() so the robot acts on the
+//     //    corrected angle.
+//     beacons.update(currentTime, estimator.getAngle(), estimator.getOmega());
+//     if (beacons.hasHeadingFix()) {
+//         estimator.correctAngle(IR_SNAP_GAIN * beacons.getHeadingError());
+//         beacons.clearHeadingFix();
+//     }
+//     // Keep the sweep beacon filter in sync with the latest measured angles so
+//     // confirmed beacon directions are excluded from unknown-target hits.
+//     if (beacons.seenA()) sweep.setBeaconAPhase(beacons.getLastAngleA());
+//     if (beacons.seenB()) sweep.setBeaconBPhase(beacons.getLastAngleB());
+//     sweep.update(currentTime, estimator.getAngle(), estimator.getOmega());
+// #else
+//     // 4. IR arena heading + position — wall reflections replace external beacons.
+//     arena.update(currentTime, estimator.getAngle(), estimator.getOmega());
+//     if (arena.hasHeadingFix()) {
+//         estimator.correctAngle(ARENA_SNAP_GAIN * arena.getHeadingError());
+//         arena.clearHeadingFix();
+//     }
+// #endif
 
     // ── Autonomy dispatch ─────────────────────────────────────────────────────
     // Gather position + opponent + wall data then hand off to the autonomy
     // system, which picks the right mode (TANK/MELTY/ASSISTED/AUTO) based on
     // the RC switch and returns a DriveCommand.
-#if IR_MODE == 1
-    float auto_wall_dist    = arena.getNearestWallDist();
-    float auto_wall_bearing = arena.getNearestWallBearing();
-    bool  auto_opp_valid    = arena.getOpponentHitCount() > 0;
-    float auto_opp_bearing  = auto_opp_valid ? arena.getOpponentHitAngle(0) : 0.0f;
-    float auto_pos_x        = arena.getX();
-    float auto_pos_y        = arena.getY();
-    bool  auto_pos_valid    = arena.hasPosition();
-#else
+    // ACCEL-ONLY: no IR, so autonomy gets "no walls, no opponent, no position".
+// #if IR_MODE == 1
+//     float auto_wall_dist    = arena.getNearestWallDist();
+//     float auto_wall_bearing = arena.getNearestWallBearing();
+//     bool  auto_opp_valid    = arena.getOpponentHitCount() > 0;
+//     float auto_opp_bearing  = auto_opp_valid ? arena.getOpponentHitAngle(0) : 0.0f;
+//     float auto_pos_x        = arena.getX();
+//     float auto_pos_y        = arena.getY();
+//     bool  auto_pos_valid    = arena.hasPosition();
+// #else
     float auto_wall_dist    = 999.0f;
     float auto_wall_bearing = 0.0f;
     bool  auto_opp_valid    = false;
@@ -371,7 +380,7 @@ void loop() {
     float auto_pos_x        = 0.0f;
     float auto_pos_y        = 0.0f;
     bool  auto_pos_valid    = false;
-#endif
+// #endif
 
     // ── Arm / Disarm (CH5) ───────────────────────────────────────────────────
     bool armed = channels[ARM_CH] >= ARM_THRESHOLD;
@@ -417,20 +426,21 @@ void loop() {
                       robot.spinReversed ? "CCW" : "CW");
     }
 
-#if IR_MODE == 1
-    // Feed position into telemetry every loop so the packet is always current.
-    if (arena.hasPosition()) {
-        telemetry.setPosition(arena.getX(), arena.getY());
-    } else {
-        telemetry.clearPosition();
-    }
-    // Feed nearest opponent bearing (first hit from the sweep ring buffer).
-    if (arena.getOpponentHitCount() > 0) {
-        telemetry.setOpponent(arena.getOpponentHitAngle(0));
-    } else {
-        telemetry.clearOpponent();
-    }
-#endif
+    // ACCEL-ONLY: no IR position or opponent to send
+// #if IR_MODE == 1
+//     // Feed position into telemetry every loop so the packet is always current.
+//     if (arena.hasPosition()) {
+//         telemetry.setPosition(arena.getX(), arena.getY());
+//     } else {
+//         telemetry.clearPosition();
+//     }
+//     // Feed nearest opponent bearing (first hit from the sweep ring buffer).
+//     if (arena.getOpponentHitCount() > 0) {
+//         telemetry.setOpponent(arena.getOpponentHitAngle(0));
+//     } else {
+//         telemetry.clearOpponent();
+//     }
+// #endif
 
     telemetry.update(currentTime, channels, rc.isLost());  // stream to ESP32 (rate-limited)
 

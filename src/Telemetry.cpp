@@ -1,14 +1,18 @@
 #include "Telemetry.h"
 #include "AngleEstimator.h"
-#include "Magnetometer.h"
+// #include "Magnetometer.h"   // ACCEL-ONLY
 #include "Motor.h"
 #include <Arduino.h>
 #include <string.h>
 
+// ACCEL-ONLY: magnetometer removed
+// Telemetry::Telemetry(AngleEstimator& estimator,
+//                      MagnetometerTracker& mag,
+//                      MotorManager& motors)
+//     : _estimator(&estimator), _mag(&mag), _motors(&motors) {}
 Telemetry::Telemetry(AngleEstimator& estimator,
-                     MagnetometerTracker& mag,
                      MotorManager& motors)
-    : _estimator(&estimator), _mag(&mag), _motors(&motors) {}
+    : _estimator(&estimator), _motors(&motors) {}
 
 void Telemetry::init() {
     Serial4.begin(TELEM_BAUD);
@@ -23,7 +27,7 @@ void Telemetry::update(uint32_t t_us, const uint16_t* channels, bool rcLost) {
     pkt.timestamp_us = t_us;
     pkt.angle  = _estimator->getAngle();
     pkt.omega  = _estimator->getOmega();
-    pkt.magRPM = _mag->getRPM();
+    // pkt.magRPM = _mag->getRPM();   // ACCEL-ONLY: stays 0
 
     // ESC telemetry — getters return false when the data isn't valid yet, in
     // which case the corresponding field keeps its zero-initialised value.
@@ -47,8 +51,8 @@ void Telemetry::update(uint32_t t_us, const uint16_t* channels, bool rcLost) {
 
     pkt.flags = 0;
     if (rcLost)               pkt.flags |= TELEM_FLAG_RC_LOST;
-    if (_mag->isAngleValid()) pkt.flags |= TELEM_FLAG_MAG_VALID;
-    if (_mag->isSpinning())   pkt.flags |= TELEM_FLAG_SPINNING;
+    // if (_mag->isAngleValid()) pkt.flags |= TELEM_FLAG_MAG_VALID;   // ACCEL-ONLY
+    // if (_mag->isSpinning())   pkt.flags |= TELEM_FLAG_SPINNING;    // ACCEL-ONLY
     if (_posValid) {
         pkt.flags |= TELEM_FLAG_POS_VALID;
         pkt.pos_x  = _posX;
