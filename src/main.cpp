@@ -37,7 +37,6 @@ Autonomy                 autonomy;
 // IRArenaTracker           arena;
 // #endif
 
-unsigned previousTime = 0;
 unsigned currentTime = 0;
 
 // ─── Accelerometer calibration mode ──────────────────────────────────────────
@@ -250,7 +249,6 @@ void setup() {
     Serial.println("...Motors Armed.");
 
     Serial.println("--- SETUP COMPLETE, entering main loop ---");
-    previousTime = micros();
 }
 
 
@@ -361,7 +359,7 @@ void loop() {
 
     // ── Autonomy dispatch ─────────────────────────────────────────────────────
     // Gather position + opponent + wall data then hand off to the autonomy
-    // system, which picks the right mode (TANK/MELTY/ASSISTED/AUTO) based on
+    // system, which picks the right mode (TANK/MELTY/AUTO) based on
     // the RC switch and returns a DriveCommand.
     // ACCEL-ONLY: no IR, so autonomy gets "no walls, no opponent, no position".
 // #if IR_MODE == 1
@@ -444,6 +442,8 @@ void loop() {
 
     telemetry.update(currentTime, channels, rc.isLost());  // stream to ESP32 (rate-limited)
 
+    // Heading LED: lit while the robot's "forward" is within ±22.5° of the
+    // estimated angle 0, so the driver can see which way it will translate.
     if (robot.theta < PI/8 || robot.theta > 15*PI/8) {
         digitalWrite(GREEN_LED_PIN, HIGH);
         digitalWrite(YELLOW_LED_PIN, HIGH);
@@ -452,22 +452,5 @@ void loop() {
         digitalWrite(GREEN_LED_PIN, LOW);
         digitalWrite(YELLOW_LED_PIN, LOW);
     }
-    // LED testing: flashes once for 0.02 seconds, looping every 0.1 seconds. This means RPM = 600 if the heading is still.
-    if (currentTime % 100000 < 20000) {
-        digitalWrite(GREEN_LED_PIN, HIGH);
-        digitalWrite(YELLOW_LED_PIN, HIGH);
-        //Serial.println("LED ON");
-    }
-    else {
-        digitalWrite(GREEN_LED_PIN, LOW);
-        digitalWrite(YELLOW_LED_PIN, LOW);
-        //Serial.println("LED OFF");
-    }
 
-    //Serial.print("Current time: ");
-    //Serial.println(currentTime / 1000000.0, 6);
-    //Serial.print("Time since previous: ");
-    //Serial.println((currentTime - previousTime) / 1000000.0, 6);
-
-    previousTime = currentTime;
 }

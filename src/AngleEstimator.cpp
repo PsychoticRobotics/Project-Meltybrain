@@ -1,6 +1,10 @@
 #include "AngleEstimator.h"
 #include <math.h>
 
+// Accelerometer readings arrive in g; multiply by this to get m/s² so that
+// ω² = a / r comes out in rad²/s² with r in metres.
+static constexpr float G_TO_MPS2 = 9.80665f;
+
 // ACCEL-ONLY: magnetometer and its fusion gain removed
 // AngleEstimator::AngleEstimator(AccelerometerManager& accel,
 //                                MagnetometerTracker&  mag,
@@ -9,15 +13,13 @@
 //                                float fusionGain)
 //     : _accel(&accel), _mag(&mag),
 //       _y1(y1), _y2(y2),
-//       _fusionGain(fusionGain),
-//       _r1(y1), _r2(y2)   // initial best-guess radii equal geometric distances
+//       _fusionGain(fusionGain)
 // {}
 AngleEstimator::AngleEstimator(AccelerometerManager& accel,
                                float y1,
                                float y2)
     : _accel(&accel),
-      _y1(y1), _y2(y2),
-      _r1(y1), _r2(y2)   // initial best-guess radii equal geometric distances
+      _y1(y1), _y2(y2)
 {}
 
 void AngleEstimator::update(uint32_t t_us) {
@@ -54,9 +56,6 @@ void AngleEstimator::update(uint32_t t_us) {
         //
         // If ω² comes out negative, the sign convention is flipped (accel1 is on
         // the opposite side from assumed); swap ax1/ax2 or negate _y1/_y2.
-        //
-        // The perpendicular in-plane axis is sensor-y (forward/back).
-        // Its average across both sensors gives the tangential / forward acceleration.
 
         Vec3d raw1 = _accel->fetchXYZ1();   // must call accelerometers.refresh() first
         Vec3d raw2 = _accel->fetchXYZ2();
@@ -64,25 +63,16 @@ void AngleEstimator::update(uint32_t t_us) {
         // Separation axis (left-right = sensor x):
         float ax1 = (float)raw1.x();
         float ax2 = (float)raw2.x();
-        // Perpendicular in-plane axis (forward = sensor y); should be equal for both:
-        float ay  = (float)(raw1.y() + raw2.y()) * 0.5f;
 
-        float omegaSq = (ax1 - ax2) / (_y1 + _y2);
+        float omegaSq = (ax1 - ax2) * G_TO_MPS2 / (_y1 + _y2);
 
         if (omegaSq > 0.0f) {
             // Gentle low-pass on ω to smooth sensor noise.
             float omegaRaw = sqrtf(omegaSq);
             _omega = 0.8f * _omega + 0.2f * omegaRaw;
-
-            // Spinning-centre geometry (recomputed every loop — Cx shifts with thrust).
-            float w2 = _omega * _omega;
-            _cx = ay  / w2;                      // offset along forward axis: static imbalance
-            _cy = ax1 / w2 + _y1;               // offset along separation axis: moves with thrust
-            _r1 = sqrtf(_cx*_cx + (_y1 - _cy)*(_y1 - _cy));
-            _r2 = sqrtf(_cx*_cx + (_y2 + _cy)*(_y2 + _cy));
         }
         // omegaSq ≤ 0 → robot is not yet spinning (or sign convention is flipped);
-        // hold the previous _omega, _cx, _cy, _r1, _r2 until a valid reading arrives.
+        // hold the previous _omega until a valid reading arrives.
 
     } else {
         // ── Single-sensor fallback ────────────────────────────────────────────
@@ -90,11 +80,7 @@ void AngleEstimator::update(uint32_t t_us) {
         // the fixed spin radius (11.3 mm from centre to sensor chip).
         float normalAccel = (float)_accel->fetchXYZ().x();  // centripetal ≈ sensor x (right axis)
         _filteredAccel    = 0.9f * _filteredAccel + 0.1f * normalAccel;
-        _omega = sqrtf(fmaxf(_filteredAccel / _y1, 0.0f));
-        _cx = 0.0f;
-        _cy = 0.0f;
-        _r1 = _y1;
-        _r2 = _y2;
+        _omega = sqrtf(fmaxf(_filteredAccel * G_TO_MPS2 / _y1, 0.0f));
     }
 
     _angle += _omega * dt;

@@ -20,7 +20,6 @@
 //     estimator.update(currentTime);   // must come after both sensors
 //     float angle = estimator.getAngle();
 //     float omega = estimator.getOmega();
-//     // When dual: estimator.getCy() tracks the live spinning-centre y-offset
 
 #include "Accelerometer.h"
 // #include "Magnetometer.h"   // ACCEL-ONLY: magnetometer disabled
@@ -49,16 +48,6 @@ public:
     float getAngle() const { return _angle; }   // radians, [0, 2π]
     float getOmega() const { return _omega; }   // rad/s
 
-    // Spinning centre offset from geometric centre (metres).
-    // Only meaningful when two accelerometers are fitted (isDual).
-    // Cy shifts dynamically as motor power changes; Cx reflects static imbalance.
-    float getCx() const { return _cx; }  // offset along the perpendicular axis
-    float getCy() const { return _cy; }  // offset along the separation axis
-
-    // Effective spin radii to each accelerometer (metres).
-    float getR1() const { return _r1; }
-    float getR2() const { return _r2; }
-
     // Apply an external angle correction delta (radians) — for example from an
     // IR beacon fix.  The result is wrapped back into [0, 2π].
     // Typical call:  estimator.correctAngle(IR_SNAP_GAIN * beacons.getHeadingError())
@@ -75,12 +64,6 @@ private:
     float    _angle         = 0.0f;
     float    _omega         = 0.0f;
     float    _filteredAccel = 0.0f;  // used in single-sensor fallback path only
-
-    // Spinning-centre geometry — updated every loop when two sensors are present.
-    float    _cx = 0.0f;      // spin-centre offset along forward axis (m)
-    float    _cy = 0.0f;      // spin-centre offset along separation axis (m, shifts with thrust)
-    float    _r1 = 0.0113f;  // effective radius to accel1 from spin centre (m)
-    float    _r2 = 0.0113f;  // effective radius to accel2 from spin centre (m)
 
     uint32_t _lastTime      = 0;
     bool     _firstUpdate   = true;

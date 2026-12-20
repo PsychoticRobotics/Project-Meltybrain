@@ -3,7 +3,7 @@
 
 // ─── Autonomy ─────────────────────────────────────────────────────────────────
 //
-// Handles all four drive modes and the autonomous state machine.
+// Handles all three drive modes and the autonomous state machine.
 //
 // Typical loop() integration:
 //
@@ -27,8 +27,7 @@
 enum class RobotMode : uint8_t {
     TANK     = 0,   // non-spinning differential drive
     MELTY    = 1,   // RC-controlled melty-brain translation
-    ASSISTED = 2,   // melty + wall avoidance + opponent seek blended over RC
-    AUTO     = 3,   // fully autonomous state machine
+    AUTO     = 2,   // fully autonomous state machine
 };
 
 enum class AutoState : uint8_t {
@@ -79,9 +78,6 @@ private:
     // Per-mode handlers
     DriveCommand _tank    (const uint16_t* rc);
     DriveCommand _melty   (const uint16_t* rc);
-    DriveCommand _assisted(const uint16_t* rc, float omega,
-                           float opp_bearing, bool opp_valid,
-                           float wall_dist,   float wall_bearing);
     DriveCommand _auto    (float omega, float dt,
                            float opp_bearing, bool opp_valid,
                            float wall_dist,   float wall_bearing);

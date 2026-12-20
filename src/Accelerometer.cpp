@@ -2,8 +2,6 @@
 #include "Config.h"
 #include <Wire.h>
 
-const double GRAVITY = 9.81;
-
 void Accelerometer::init(int addr) {
     base.setI2CAddr(addr);
     base.begin(LIS331::USE_I2C);
@@ -78,7 +76,7 @@ void AccelerometerManager::refresh() {
     _cache1 = accel1.fetch();
     _cache2 = accel2.initialized ? accel2.fetch() : _cache1;
 
-    // Snapshot before runtime calibration so printDebug() can show both.
+    // Snapshot before runtime calibration (used when committing cal points).
     _raw1 = _cache1;
     _raw2 = _cache2;
 
@@ -94,9 +92,6 @@ void AccelerometerManager::refresh() {
     }
 
     _cache = accel2.initialized ? (_cache1 + _cache2) * 0.5 : _cache1;
-
-    _ema1 = _ema1 * 0.99 + _cache1 * 0.01;
-    _ema2 = _ema2 * 0.99 + _cache2 * 0.01;
 }
 
 // Returns the averaged (or single-sensor) raw XYZ reading — call refresh() first.
@@ -104,27 +99,6 @@ Vec3d AccelerometerManager::fetchXYZ() {
     return _cache;
 }
 
-
-void AccelerometerManager::printDebug() const {
-    // Sensor axes: x = right (separation), y = forward, z = up
-    // raw = before runtime calibration;  cal = after
-    // x: full correction (zero + gain table);  y/z: zero offset only
-    if (accel2.initialized) {
-        Serial.printf("[Accel1] x(raw)=%+7.2fg x(cal)=%+7.2fg x(ema)=%+7.2fg  y(raw)=%+7.2fg y(cal)=%+7.2fg y(ema)=%+7.2fg  z(raw)=%+7.2fg z(cal)=%+7.2fg z(ema)=%+7.2fg\n",
-            (float)_raw1.x(), (float)_cache1.x(), (float)_ema1.x(),
-            (float)_raw1.y(), (float)_cache1.y(), (float)_ema1.y(),
-            (float)_raw1.z(), (float)_cache1.z(), (float)_ema1.z());
-        Serial.printf("[Accel2] x(raw)=%+7.2fg x(cal)=%+7.2fg x(ema)=%+7.2fg  y(raw)=%+7.2fg y(cal)=%+7.2fg y(ema)=%+7.2fg  z(raw)=%+7.2fg z(cal)=%+7.2fg z(ema)=%+7.2fg\n",
-            (float)_raw2.x(), (float)_cache2.x(), (float)_ema2.x(),
-            (float)_raw2.y(), (float)_cache2.y(), (float)_ema2.y(),
-            (float)_raw2.z(), (float)_cache2.z(), (float)_ema2.z());
-    } else {
-        Serial.printf("[Accel]  x(raw)=%+7.2fg x(cal)=%+7.2fg x(ema)=%+7.2fg  y(raw)=%+7.2fg y(cal)=%+7.2fg y(ema)=%+7.2fg  z(raw)=%+7.2fg z(cal)=%+7.2fg z(ema)=%+7.2fg\n",
-            (float)_raw1.x(), (float)_cache.x(), (float)_ema1.x(),
-            (float)_raw1.y(), (float)_cache.y(), (float)_ema1.y(),
-            (float)_raw1.z(), (float)_cache.z(), (float)_ema1.z());
-    }
-}
 
 // Individual per-sensor raw readings — call refresh() first.
 // Used by AngleEstimator for the differential centre-of-rotation calculation.

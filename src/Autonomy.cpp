@@ -41,15 +41,15 @@ DriveCommand Autonomy::update(
     RobotMode newMode;
     if      (mode_us >= MODE_THRESHOLD_MELTY) newMode = RobotMode::TANK;
     else if (mode_us >= MODE_THRESHOLD_AUTO)  newMode = RobotMode::MELTY;
-    else                                       newMode = RobotMode::AUTO;
+    else                                       newMode = AUTO_ENABLED ? RobotMode::AUTO
+                                                                      : RobotMode::MELTY;
 
     if (newMode != _mode) {
         _mode  = newMode;
         _state = AutoState::IDLE;  // reset state machine whenever mode changes
         Serial.printf("[Autonomy] Mode → %s\n",
             _mode == RobotMode::TANK     ? "TANK"     :
-            _mode == RobotMode::MELTY    ? "MELTY"    :
-            _mode == RobotMode::ASSISTED ? "ASSISTED" : "AUTO");
+            _mode == RobotMode::MELTY    ? "MELTY"    : "AUTO");
     }
 
     // ── Dispatch ──────────────────────────────────────────────────────────────
@@ -58,8 +58,6 @@ DriveCommand Autonomy::update(
             return _tank(rc);
         case RobotMode::MELTY:
             return _melty(rc);
-        case RobotMode::ASSISTED:
-            return _assisted(rc, omega, opp_bearing, opp_valid, wall_dist, wall_bearing);
         case RobotMode::AUTO:
             return _auto(omega, dt, opp_bearing, opp_valid, wall_dist, wall_bearing);
     }
@@ -91,51 +89,6 @@ DriveCommand Autonomy::_tank(const uint16_t* rc) {
 
 DriveCommand Autonomy::_melty(const uint16_t* rc) {
     return _rcPassthrough(rc);
-}
-
-
-// ─── ASSISTED ────────────────────────────────────────────────────────────────
-// RC translation with two autonomy nudges blended in:
-//   • Opponent seek: pull toward detected opponent
-//   • Wall avoidance: push away from nearest wall when close
-// Throttle (ch3) is passed straight through from RC.
-
-DriveCommand Autonomy::_assisted(
-    const uint16_t* rc, float omega,
-    float opp_bearing, bool opp_valid,
-    float wall_dist,   float wall_bearing)
-{
-    // Decompose RC sticks into a normalised translation vector.
-    float rc_x = _mapUs(rc[0], CH1_LO, CH1_HI);   // [-1, 1]
-    float rc_y = _mapUs(rc[1], CH2_LO, CH2_HI);   // [-1, 1]
-
-    float auto_x = 0.0f;
-    float auto_y = 0.0f;
-
-    // Wall avoidance: push away from wall, strongest when closest.
-    if (wall_dist < WALL_AVOID_DIST) {
-        float strength = 1.0f - (wall_dist / WALL_AVOID_DIST);   // 0→1 as wall closes in
-        float away     = wall_bearing + PI;
-        auto_x += WALL_AVOID_GAIN * strength * sinf(away);
-        auto_y += WALL_AVOID_GAIN * strength * cosf(away);
-    }
-
-    // Opponent seek: nudge in opponent direction (only when fast enough to translate).
-    if (opp_valid && omega >= MIN_DRIVE_OMEGA) {
-        auto_x += OPP_SEEK_GAIN * sinf(opp_bearing);
-        auto_y += OPP_SEEK_GAIN * cosf(opp_bearing);
-    }
-
-    // Blend with RC and clamp back to [-1, 1] normalised range.
-    float bx = fmaxf(-1.0f, fminf(1.0f, rc_x + auto_x));
-    float by = fmaxf(-1.0f, fminf(1.0f, rc_y + auto_y));
-
-    DriveCommand cmd = {};
-    cmd.isTank = false;
-    cmd.ch1_us = CH1_MID + bx * CH1_HALF;
-    cmd.ch2_us = CH2_MID + by * CH2_HALF;
-    cmd.ch3_us = (float)rc[2];   // throttle unchanged from pilot
-    return cmd;
 }
 
 
@@ -274,7 +227,7 @@ float Autonomy::_mapUs(float us, float in_lo, float in_hi) {
 }
 
 void Autonomy::printState() const {
-    static const char* modeNames[]  = { "TANK", "MELTY", "ASSISTED", "AUTO" };
+    static const char* modeNames[]  = { "TANK", "MELTY", "AUTO" };
     static const char* stateNames[] = { "IDLE", "SPIN_UP", "SEEK", "ATTACK", "EVADE" };
     Serial.printf("[Autonomy] mode=%-8s  state=%s\n",
                   modeNames[(int)_mode], stateNames[(int)_state]);

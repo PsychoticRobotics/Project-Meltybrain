@@ -77,8 +77,8 @@ struct AxisCal {
  * ──────────
  * The full correction (zero offset + gain table) is applied to the separation
  * axis — sensor x (left-right), which feeds the differential ω formula.
- * A zero-offset-only correction is also applied to sensor y (forward), which
- * feeds the spin-centre offset (_cx) calculation in AngleEstimator.
+ * Sensor y (forward) and z (up) get the same correction, but AngleEstimator
+ * only uses x.
  *
  * HOW CALIBRATION IS APPLIED
  * ───────────────────────────

@@ -83,9 +83,6 @@ public:
      */
     void captureZeroG();
 
-    // Print cached x/y/z for each sensor to Serial (call after refresh()).
-    void printDebug() const;
-
 private:
     Accelerometer accel1;
     Accelerometer accel2;
@@ -95,10 +92,8 @@ private:
     Vec3d _cache {0, 0, 0};  // averaged (or single) — used by fetchXYZ
     Vec3d _cache1{0, 0, 0};  // accel1 individual reading (calibration applied)
     Vec3d _cache2{0, 0, 0};  // accel2 individual reading (mirrors _cache1 if not fitted)
-    Vec3d _raw1  {0, 0, 0};  // accel1 before runtime calibration — for printDebug()
-    Vec3d _raw2  {0, 0, 0};  // accel2 before runtime calibration — for printDebug()
-    Vec3d _ema1  {0, 0, 0};  // EMA of _cache1 (α=0.01) — for printDebug()
-    Vec3d _ema2  {0, 0, 0};  // EMA of _cache2 (α=0.01) — for printDebug()
+    Vec3d _raw1  {0, 0, 0};  // accel1 before runtime calibration — for fetchRawXYZ1()
+    Vec3d _raw2  {0, 0, 0};  // accel2 before runtime calibration — for fetchRawXYZ2()
 };
 
 #endif //MELTYBRAIN_ACCELEROMETER_H

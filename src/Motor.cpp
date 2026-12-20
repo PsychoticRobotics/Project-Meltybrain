@@ -18,11 +18,6 @@ void Motor::on(float throttle) {
     ESCCMD_throttle(motorIndex, cmd);
 }
 
-void Motor::off() {
-    // In 3D mode, ESCCMD_throttle(idx, 0) sends DShot 48 (min forward), not MOTOR_STOP.
-    // Not calling it lets the ESCCMD throttle watchdog fire and send MOTOR_STOP (~40 ms).
-}
-
 // --- MotorManager ---
 
 void MotorManager::init() {
@@ -48,12 +43,6 @@ void MotorManager::on(float throttle1, float throttle2) {
     lastRight = throttle2;
     motor1.on(throttle1);
     motor2.on(throttle2);
-}
-
-void MotorManager::off(int motor) {
-    if (motor == 1)      motor1.off();
-    else if (motor == 2) motor2.off();
-    else                 { motor1.off(); motor2.off(); }
 }
 
 bool MotorManager::getRPM(int motor, int16_t &rpm) {
