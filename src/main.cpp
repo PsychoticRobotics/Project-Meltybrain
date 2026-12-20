@@ -288,6 +288,7 @@ void loop() {
         }
         Serial.printf("[Angle]  %7.2f deg  omega=%7.2f rad/s\n", angleDeg, omegaRad);
         Serial.printf(">angle:%.2f\n>omega:%.2f\n", angleDeg, omegaRad);
+        telemetry.update(micros(), nullptr, true);
         return;
     }
 

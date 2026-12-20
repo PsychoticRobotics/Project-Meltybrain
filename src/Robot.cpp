@@ -1,4 +1,5 @@
 #include "Robot.h"
+#include "Config.h"
 
 Robot::Robot(AngleEstimator& estimator, MotorManager& motors)
     : _estimator(&estimator), _motors(&motors) {}
@@ -28,6 +29,7 @@ void Robot::move(float channel1, float channel2, float channel3) {
     if (direction < 0) direction += 2 * PI;
     float magnitude = sqrtf(channel1 * channel1 + channel2 * channel2);
     if (magnitude > 1.0f) magnitude = 1.0f;
+    magnitude *= MAX_DRIVE_MAGNITUDE;  // map full stick [0, 1] onto [0, MAX_DRIVE_MAGNITUDE]
     // Clamp magnitude so average stays exactly at throttle and both motors stay in [0, 1].
     magnitude = fminf(magnitude, fminf(2.0f * throttle, 2.0f * (1.0f - throttle)));
 

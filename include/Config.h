@@ -42,6 +42,12 @@
 #define SPIN_SPEED_MED    0.70f
 #define SPIN_SPEED_HIGH   1.00f
 
+// ─── Melty translation ────────────────────────────────────────────────────────
+// Full stick is scaled down to this translation magnitude (hi - lo motor command).
+// Past it the tyres just slip harder: little extra speed, lots of lost spin.
+// v1: 0.36 (from tools/melty_sim.m).  1.0 = old behaviour (no cap).
+#define MAX_DRIVE_MAGNITUDE  0.36f
+
 // ─── Spin direction ───────────────────────────────────────────────────────────
 // CH8 (channels[7]): below threshold = clockwise, above = counter-clockwise.
 #define SPIN_DIR_CH          7           // 0-based channel index (CH8)
