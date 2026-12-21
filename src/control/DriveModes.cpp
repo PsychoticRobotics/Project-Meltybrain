@@ -1,4 +1,4 @@
-#include "Autonomy.h"
+#include "DriveModes.h"
 #include "Receiver.h"
 #include <math.h>
 
@@ -22,7 +22,7 @@ static constexpr float SEARCH_RAD_S = 0.8f;   // rad/s — how fast the search b
 
 // ─── Public: update ───────────────────────────────────────────────────────────
 
-DriveCommand Autonomy::update(
+DriveCommand DriveModes::update(
     const uint16_t* rc,
     float omega,
     float pos_x, float pos_y, bool pos_valid,
@@ -47,7 +47,7 @@ DriveCommand Autonomy::update(
     if (newMode != _mode) {
         _mode  = newMode;
         _state = AutoState::IDLE;  // reset state machine whenever mode changes
-        Serial.printf("[Autonomy] Mode → %s\n",
+        Serial.printf("[Mode] → %s\n",
             _mode == RobotMode::TANK     ? "TANK"     :
             _mode == RobotMode::MELTY    ? "MELTY"    : "AUTO");
     }
@@ -72,22 +72,34 @@ DriveCommand Autonomy::update(
 //   left  = fwd + turn
 //   right = fwd − turn
 
-DriveCommand Autonomy::_tank(const uint16_t* rc) {
+// Mixed stick [-1, 1] → motor command. Inside a small deadband: stop. Past it
+// the command starts at MOTOR_MIN_THROTTLE (Motor::on drops anything lower)
+// and rises to TANK_POWER_SCALE at full stick.
+static float tankOut(float stick) {
+    const float DEADBAND = 0.05f;
+    float m = fabsf(stick);
+    if (m < DEADBAND) return 0.0f;
+    float out = MOTOR_MIN_THROTTLE
+              + (m - DEADBAND) / (1.0f - DEADBAND) * (TANK_POWER_SCALE - MOTOR_MIN_THROTTLE);
+    return copysignf(out, stick);
+}
+
+DriveCommand DriveModes::_tank(const uint16_t* rc) {
     float fwd  = _mapUs(rc[0], CH1_LO, CH1_HI);   // forward/backward, [-1, 1]
     float turn = _mapUs(rc[1], CH2_LO, CH2_HI);   // differential,     [-1, 1]
 
     DriveCommand cmd = {};
     cmd.isTank = true;
-    cmd.left   = fmaxf(-1.0f, fminf(1.0f, fwd + turn));
-    cmd.right  = fmaxf(-1.0f, fminf(1.0f, fwd - turn));
+    cmd.left   = tankOut(fmaxf(-1.0f, fminf(1.0f, fwd + turn)));
+    cmd.right  = tankOut(fmaxf(-1.0f, fminf(1.0f, fwd - turn)));
     return cmd;
 }
 
 
 // ─── MELTY ────────────────────────────────────────────────────────────────────
-// Pure RC pass-through.  robot.move() handles the melty translation timing.
+// Pure RC pass-through.  melty.move() handles the melty translation timing.
 
-DriveCommand Autonomy::_melty(const uint16_t* rc) {
+DriveCommand DriveModes::_melty(const uint16_t* rc) {
     return _rcPassthrough(rc);
 }
 
@@ -117,7 +129,7 @@ DriveCommand Autonomy::_melty(const uint16_t* rc) {
 //   ATTACK  : full throttle; steer toward opponent bearing
 //   EVADE   : moderate throttle; steer directly away from wall
 
-DriveCommand Autonomy::_auto(
+DriveCommand DriveModes::_auto(
     float omega, float dt,
     float opp_bearing, bool opp_valid,
     float wall_dist,   float wall_bearing)
@@ -191,7 +203,7 @@ DriveCommand Autonomy::_auto(
 
 // ─── Private helpers ──────────────────────────────────────────────────────────
 
-void Autonomy::_changeState(AutoState s) {
+void DriveModes::_changeState(AutoState s) {
     if (s == _state) return;
     const char* names[] = { "IDLE", "SPIN_UP", "SEEK", "ATTACK", "EVADE" };
     Serial.printf("[Auto] %s → %s\n", names[(int)_state], names[(int)s]);
@@ -199,7 +211,7 @@ void Autonomy::_changeState(AutoState s) {
     _stateMs = millis();
 }
 
-DriveCommand Autonomy::_steer(float bearing, float mag, float throttle) {
+DriveCommand DriveModes::_steer(float bearing, float mag, float throttle) {
     mag      = fmaxf(0.0f, fminf(1.0f, mag));
     throttle = fmaxf(0.0f, fminf(1.0f, throttle));
 
@@ -211,7 +223,7 @@ DriveCommand Autonomy::_steer(float bearing, float mag, float throttle) {
     return cmd;
 }
 
-DriveCommand Autonomy::_rcPassthrough(const uint16_t* rc) {
+DriveCommand DriveModes::_rcPassthrough(const uint16_t* rc) {
     DriveCommand cmd = {};
     cmd.isTank = false;
     cmd.ch1_us = (float)rc[0];
@@ -220,15 +232,15 @@ DriveCommand Autonomy::_rcPassthrough(const uint16_t* rc) {
     return cmd;
 }
 
-float Autonomy::_mapUs(float us, float in_lo, float in_hi) {
+float DriveModes::_mapUs(float us, float in_lo, float in_hi) {
     float mid  = (in_lo + in_hi) * 0.5f;
     float half = (in_hi - in_lo) * 0.5f;
     return fmaxf(-1.0f, fminf(1.0f, (us - mid) / half));
 }
 
-void Autonomy::printState() const {
+void DriveModes::printState() const {
     static const char* modeNames[]  = { "TANK", "MELTY", "AUTO" };
     static const char* stateNames[] = { "IDLE", "SPIN_UP", "SEEK", "ATTACK", "EVADE" };
-    Serial.printf("[Autonomy] mode=%-8s  state=%s\n",
+    Serial.printf("[Mode] mode=%-8s  state=%s\n",
                   modeNames[(int)_mode], stateNames[(int)_state]);
 }

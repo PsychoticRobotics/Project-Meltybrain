@@ -55,7 +55,7 @@
 // ─── Tank drive power scale ───────────────────────────────────────────────────
 #define TANK_POWER_SCALE  0.2f   // motor command at full tank stick — set to 1.0f for full power
 
-// ─── Autonomy tuning ──────────────────────────────────────────────────────────
+// ─── AUTO mode tuning ─────────────────────────────────────────────────────────
 #define SPIN_UP_OMEGA     150.0f   // rad/s — "at operating speed" threshold
 #define MIN_DRIVE_OMEGA    30.0f   // rad/s — below this, melty translation is unreliable
 #define WALL_AVOID_DIST    0.4f    // m — begin wall avoidance within this distance

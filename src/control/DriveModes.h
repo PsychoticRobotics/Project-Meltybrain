@@ -1,20 +1,20 @@
-#ifndef MELTYBRAIN_AUTONOMY_H
-#define MELTYBRAIN_AUTONOMY_H
+#ifndef MELTYBRAIN_DRIVE_MODES_H
+#define MELTYBRAIN_DRIVE_MODES_H
 
-// ─── Autonomy ─────────────────────────────────────────────────────────────────
+// ─── DriveModes ───────────────────────────────────────────────────────────────
 //
 // Handles all three drive modes and the autonomous state machine.
 //
 // Typical loop() integration:
 //
-//   DriveCommand cmd = autonomy.update(
+//   DriveCommand cmd = driveModes.update(
 //       channels, estimator.getOmega(),
 //       pos_x, pos_y, pos_valid,
 //       opp_bearing, opp_valid,
 //       wall_dist, wall_bearing
 //   );
 //   if (cmd.isTank) motors.on(cmd.left, cmd.right);
-//   else            robot.move(cmd.ch1_us, cmd.ch2_us, cmd.ch3_us);
+//   else            melty.move(cmd.ch1_us, cmd.ch2_us, cmd.ch3_us);
 //
 // Mode is selected by an RC switch on MODE_SELECT_CH (see Config.h).
 
@@ -39,24 +39,24 @@ enum class AutoState : uint8_t {
 };
 
 // ─── Drive command ────────────────────────────────────────────────────────────
-// Produced by Autonomy::update().
+// Produced by DriveModes::update().
 // isTank == true  → call motors.on(left, right)
-// isTank == false → call robot.move(ch1_us, ch2_us, ch3_us)
+// isTank == false → call melty.move(ch1_us, ch2_us, ch3_us)
 
 struct DriveCommand {
     bool  isTank;
     // TANK fields
-    float left;          // left  motor throttle, [-1, 1]
-    float right;         // right motor throttle, [-1, 1]
+    float left;          // left  motor command, [-1, 1], already scaled for tank mode
+    float right;         // right motor command, [-1, 1], already scaled for tank mode
     // MELTY fields (raw µs values)
     float ch1_us;        // lateral channel   (µs, RC_MIN–RC_MAX)
     float ch2_us;        // forward channel   (µs, RC_MIN–RC_MAX)
     float ch3_us;        // spin throttle     (µs, RC_MIN–RC_MAX)
 };
 
-// ─── Autonomy ─────────────────────────────────────────────────────────────────
+// ─── DriveModes ─────────────────────────────────────────────────────────────────
 
-class Autonomy {
+class DriveModes {
 public:
     // Main update — call every loop after sensors/estimators have run.
     DriveCommand update(
@@ -105,4 +105,4 @@ private:
     uint32_t  _lastOppMs    = 0;      // millis() of last opponent sighting
 };
 
-#endif // MELTYBRAIN_AUTONOMY_H
+#endif // MELTYBRAIN_DRIVE_MODES_H

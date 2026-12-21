@@ -125,7 +125,7 @@ Vec3d AccelerometerManager::fetchXYZ() {
 
 
 // Individual per-sensor raw readings — call refresh() first.
-// Used by AngleEstimator for the differential centre-of-rotation calculation.
+// Used by HeadingEstimator for the differential centre-of-rotation calculation.
 // If only one accelerometer is fitted, both return the same value.
 Vec3d AccelerometerManager::fetchXYZ1() { return _cache1; }
 Vec3d AccelerometerManager::fetchXYZ2() { return _cache2; }

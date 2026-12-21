@@ -1,4 +1,4 @@
-#include "AngleEstimator.h"
+#include "HeadingEstimator.h"
 #include <math.h>
 
 // Accelerometer readings arrive in g; multiply by this to get m/s² so that
@@ -12,7 +12,7 @@ static constexpr float OMEGA_FILTER_TAU_S  = 0.004f;  // two-sensor ω
 static constexpr float SINGLE_FILTER_TAU_S = 0.009f;  // single-sensor accel
 
 // ACCEL-ONLY: magnetometer and its fusion gain removed
-// AngleEstimator::AngleEstimator(AccelerometerManager& accel,
+// HeadingEstimator::HeadingEstimator(AccelerometerManager& accel,
 //                                MagnetometerTracker&  mag,
 //                                float y1,
 //                                float y2,
@@ -21,14 +21,14 @@ static constexpr float SINGLE_FILTER_TAU_S = 0.009f;  // single-sensor accel
 //       _y1(y1), _y2(y2),
 //       _fusionGain(fusionGain)
 // {}
-AngleEstimator::AngleEstimator(AccelerometerManager& accel,
+HeadingEstimator::HeadingEstimator(AccelerometerManager& accel,
                                float y1,
                                float y2)
     : _accel(&accel),
       _y1(y1), _y2(y2)
 {}
 
-void AngleEstimator::update(uint32_t t_us) {
+void HeadingEstimator::update(uint32_t t_us) {
     if (_firstUpdate) {
         _lastTime    = t_us;
         _firstUpdate = false;
@@ -106,7 +106,7 @@ void AngleEstimator::update(uint32_t t_us) {
     if (_angle < 0.0f) _angle += 2.0f * PI;
 }
 
-void AngleEstimator::correctAngle(float delta) {
+void HeadingEstimator::correctAngle(float delta) {
     // Apply an external angle correction (e.g., from an IR beacon fix) and
     // re-wrap into [0, 2π].  Intentionally separate from update() so the IR
     // system can be added or removed in main.cpp without touching this class.

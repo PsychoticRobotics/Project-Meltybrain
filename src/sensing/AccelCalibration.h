@@ -77,7 +77,7 @@ struct AxisCal {
  * ──────────
  * The full correction (zero offset + gain table) is applied to the separation
  * axis — sensor x (left-right), which feeds the differential ω formula.
- * Sensor y (forward) and z (up) get the same correction, but AngleEstimator
+ * Sensor y (forward) and z (up) get the same correction, but HeadingEstimator
  * only uses x.
  *
  * HOW CALIBRATION IS APPLIED
@@ -92,7 +92,7 @@ struct AxisCal {
  * All multi-byte fields are written with EEPROM.put() (unlike PotatoMelt which
  * uses the single-byte EEPROM.write() on floats, silently corrupting them).
  *
- * CALIBRATION PROCEDURE (summary — details in main.cpp handleCalibration())
+ * CALIBRATION PROCEDURE (summary — controls in modes/CalibrationMode.h)
  * ─────────────────────────────────────────────────────────────────────────
  * Step 1  Zero-G capture — robot still, trigger captureZeroG() (also runs
  *         automatically at every boot; the EEPROM value is the fallback):

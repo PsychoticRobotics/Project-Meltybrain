@@ -1,16 +1,16 @@
 #include "Telemetry.h"
-#include "AngleEstimator.h"
+#include "HeadingEstimator.h"
 // #include "Magnetometer.h"   // ACCEL-ONLY
-#include "Motor.h"
+#include "Motors.h"
 #include <Arduino.h>
 #include <string.h>
 
 // ACCEL-ONLY: magnetometer removed
-// Telemetry::Telemetry(AngleEstimator& estimator,
+// Telemetry::Telemetry(HeadingEstimator& estimator,
 //                      MagnetometerTracker& mag,
 //                      MotorManager& motors)
 //     : _estimator(&estimator), _mag(&mag), _motors(&motors) {}
-Telemetry::Telemetry(AngleEstimator& estimator,
+Telemetry::Telemetry(HeadingEstimator& estimator,
                      MotorManager& motors)
     : _estimator(&estimator), _motors(&motors) {}
 

@@ -51,6 +51,10 @@ struct TelemetryPacket {
 };
 #pragma pack(pop)
 
+// Both ends must agree on this size. If you change the struct, update this
+// number here and in the ESP32 copy together.
+static_assert(sizeof(TelemetryPacket) == 57, "TelemetryPacket layout changed — update both copies");
+
 // flags bit field
 #define TELEM_FLAG_RC_LOST    0x01   // receiver signal lost
 #define TELEM_FLAG_MAG_VALID  0x02   // magnetometer angle fix is valid

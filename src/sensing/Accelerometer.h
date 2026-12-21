@@ -1,7 +1,7 @@
 #ifndef MELTYBRAIN_ACCELEROMETER_H
 #define MELTYBRAIN_ACCELEROMETER_H
 
-#include "../lib/L1S331/LIS331.h"
+#include <LIS331.h>
 // LIS331.h defines STATUS_REG as a macro — undef it before any other header
 // can try to declare a variable with the same name (e.g. SparkFun MMC5983MA).
 #ifdef STATUS_REG

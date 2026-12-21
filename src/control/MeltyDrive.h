@@ -1,13 +1,13 @@
-#ifndef MELTYBRAIN_ROBOT_H
-#define MELTYBRAIN_ROBOT_H
+#ifndef MELTYBRAIN_MELTY_DRIVE_H
+#define MELTYBRAIN_MELTY_DRIVE_H
 
-#include "AngleEstimator.h"
-#include "Motor.h"
+#include "HeadingEstimator.h"
+#include "Motors.h"
 #include <Arduino.h>
 
-class Robot {
+class MeltyDrive {
 public:
-    Robot(AngleEstimator& estimator, MotorManager& motors);
+    MeltyDrive(HeadingEstimator& estimator, MotorManager& motors);
 
     void move(float channel1, float channel2, float channel3);
     bool isWithinHalfTurn(double theta, double direction);
@@ -18,8 +18,8 @@ public:
 private:
     void updateTheta();   // reads latest angle from estimator
 
-    AngleEstimator* _estimator;
+    HeadingEstimator* _estimator;
     MotorManager*   _motors;
 };
 
-#endif // MELTYBRAIN_ROBOT_H
+#endif // MELTYBRAIN_MELTY_DRIVE_H

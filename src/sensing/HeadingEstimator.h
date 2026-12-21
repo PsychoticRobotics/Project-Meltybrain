@@ -1,14 +1,14 @@
-#ifndef MELTYBRAIN_ANGLE_ESTIMATOR_H
-#define MELTYBRAIN_ANGLE_ESTIMATOR_H
+#ifndef MELTYBRAIN_HEADING_ESTIMATOR_H
+#define MELTYBRAIN_HEADING_ESTIMATOR_H
 
 // Usage:
 //
 //   // Defaults: y1 = y2 = 11.3 mm (v1 board). With one accelerometer, y1 is
 //   // used as the spin radius for the single-sensor fallback.
-//   AngleEstimator estimator(accelerometers);
+//   HeadingEstimator estimator(accelerometers);
 //
 //   // Other geometry: distance from the geometric centre to each sensor (m)
-//   AngleEstimator estimator(accelerometers, /*y1=*/0.0127f, /*y2=*/0.0127f);
+//   HeadingEstimator estimator(accelerometers, /*y1=*/0.0127f, /*y2=*/0.0127f);
 //
 //   setup():
 //     accelerometers.init(addr1, addr2);  // both sensors for dual mode
@@ -22,7 +22,7 @@
 #include "Accelerometer.h"
 // #include "Magnetometer.h"   // ACCEL-ONLY: magnetometer disabled
 
-class AngleEstimator {
+class HeadingEstimator {
 public:
     // y1, y2     : distance from the robot's geometric centre to each accelerometer
     //              along the separation axis (left-right = sensor x), in metres.
@@ -32,12 +32,12 @@ public:
     //              radius for the single-sensor fallback.
     // fusionGain : magnetometer soft-correction weight per update (try 0.005)
     // ACCEL-ONLY: magnetometer and its fusion gain removed from the constructor
-    // AngleEstimator(AccelerometerManager& accel,
+    // HeadingEstimator(AccelerometerManager& accel,
     //                MagnetometerTracker&  mag,
     //                float y1         = 0.0113f,
     //                float y2         = 0.0113f,
     //                float fusionGain = 0.005f);
-    AngleEstimator(AccelerometerManager& accel,
+    HeadingEstimator(AccelerometerManager& accel,
                    float y1         = 0.0113f,
                    float y2         = 0.0113f);
 
@@ -67,4 +67,4 @@ private:
     bool     _firstUpdate   = true;
 };
 
-#endif //MELTYBRAIN_ANGLE_ESTIMATOR_H
+#endif //MELTYBRAIN_HEADING_ESTIMATOR_H

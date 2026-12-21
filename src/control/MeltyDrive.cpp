@@ -1,20 +1,20 @@
-#include "Robot.h"
+#include "MeltyDrive.h"
 #include "Config.h"
 #include "Receiver.h"
 
-Robot::Robot(AngleEstimator& estimator, MotorManager& motors)
+MeltyDrive::MeltyDrive(HeadingEstimator& estimator, MotorManager& motors)
     : _estimator(&estimator), _motors(&motors) {}
 
-void Robot::updateTheta() {
+void MeltyDrive::updateTheta() {
     theta = _estimator->getAngle();
 }
 
-bool Robot::isWithinHalfTurn(double theta, double direction) {
+bool MeltyDrive::isWithinHalfTurn(double theta, double direction) {
     double diff = fmod(direction - theta + 2 * PI, 2 * PI);
     return diff < PI / 2 || diff >= 3 * PI / 2;
 }
 
-void Robot::move(float channel1, float channel2, float channel3) {
+void MeltyDrive::move(float channel1, float channel2, float channel3) {
     // Map receiver µs (RC_MIN..RC_MAX, already clamped by CrsfReceiver) to
     // [-1, 1] for the sticks and [0, 1] for the throttle.
     const float half = (RC_MAX - RC_MIN) * 0.5f;
@@ -44,7 +44,7 @@ void Robot::move(float channel1, float channel2, float channel3) {
     float lo = throttle - magnitude / 2.0f;
     float hi = throttle + magnitude / 2.0f;
 
-    updateTheta();  // reads latest fused angle from AngleEstimator
+    updateTheta();  // reads latest fused angle from HeadingEstimator
 
     bool inHalf = isWithinHalfTurn(theta, direction);
     if (spinReversed) inHalf = !inHalf;   // reversed spin also flips which way the speed difference pushes

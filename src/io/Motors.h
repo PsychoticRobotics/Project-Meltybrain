@@ -1,5 +1,5 @@
-#ifndef MELTYBRAIN_MOTOR_H
-#define MELTYBRAIN_MOTOR_H
+#ifndef MELTYBRAIN_MOTORS_H
+#define MELTYBRAIN_MOTORS_H
 
 #include <stdint.h>
 
@@ -31,4 +31,4 @@ private:
     Motor motor2;
 };
 
-#endif //MELTYBRAIN_MOTOR_H
+#endif //MELTYBRAIN_MOTORS_H
