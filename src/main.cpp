@@ -132,8 +132,8 @@ void loop() {
     debugCountLoop();
 
     // Drain all pending DShot tics. Calling tic() once per loop is insufficient
-    // when the loop runs slower than the 500 Hz timer — tic_pend accumulates and
-    // the ESCCMD watchdog (125 missed tics = 250 ms) disarms the ESCs.
+    // when the loop runs slower than the 1 kHz timer — tic_pend accumulates and
+    // the ESCCMD watchdog (250 missed tics = 250 ms) disarms the ESCs.
     for (int ticN = 0; ticN < 250; ticN++) {
         if (ESCCMD_tic() != ESCCMD_TIC_OCCURED) break;
     }

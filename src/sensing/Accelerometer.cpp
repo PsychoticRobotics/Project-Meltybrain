@@ -17,7 +17,12 @@ bool Accelerometer::init(int addr, uint8_t* idOut) {
         return false;
     }
     base.setFullScale(LIS331::HIGH_RANGE);   // ±400 g range
+    base.setBDU(true);                       // never mix bytes from two samples
     base.setODR(LIS331::DR_1000HZ);
+    uint8_t reg4 = base.readReg(CTRL_REG4);
+    if ((reg4 & 0xB0) != 0xB0)
+        Serial.printf("WARNING: accel 0x%02X CTRL_REG4=0x%02X (expected BDU + ±400 g bits 0xB0)\n",
+                      addr, reg4);
     initialized = true;
     return true;
 }

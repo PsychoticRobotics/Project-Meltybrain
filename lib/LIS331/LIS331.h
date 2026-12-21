@@ -94,6 +94,8 @@ public:
 
    void setFullScale(fs_range range);
 
+   void setBDU(bool enable);
+
    bool newXData();
 
    bool newYData();

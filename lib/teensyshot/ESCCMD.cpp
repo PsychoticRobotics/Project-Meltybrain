@@ -1107,8 +1107,16 @@ int ESCCMD_tic( void )  {
       }
     }
 
+    // Telemetry is requested on every ESCCMD_TLM_EVERY-th frame only, so each
+    // reply finishes before the next request goes out.
+    static uint8_t tlm_req[ESCCMD_MAX_ESC];
+    bool tlm_frame = !( ESCCMD_tic_counter % ESCCMD_TLM_EVERY );
+    for ( i = 0; i < ESCCMD_n; i++ )  {
+      tlm_req[i] = tlm_frame ? ESCCMD_tlm[i] : 0;
+    }
+
     // Send current command
-    if ( DSHOT_send( ESCCMD_cmd, ESCCMD_tlm ) ) {
+    if ( DSHOT_send( ESCCMD_cmd, tlm_req ) ) {
       for ( i = 0; i < ESCCMD_n; i++ )  {
         ESCCMD_last_error[i] = ESCCMD_ERROR_DSHOT;
       }
@@ -1118,7 +1126,7 @@ int ESCCMD_tic( void )  {
   
       // Update telemetry packet pending counter
       for ( i = 0; i < ESCCMD_n; i++ )  {
-        if ( ESCCMD_tlm[i] )  {
+        if ( tlm_req[i] )  {
           ESCCMD_tlm_pend[i]++;
           #ifdef ESCCMD_ESC_EMULATION
           ESCCMD_emulate_tlm( i );

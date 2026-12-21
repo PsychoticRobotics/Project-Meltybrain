@@ -24,16 +24,18 @@
 #define ESCCMD_CMD_DELAY        50                // Delay between two consecutive DSHOT transmissions (us)
 #define ESCCMD_CMD_SAVE_DELAY   250000            // Minimum time to wait after a save command (us)
 
-#define ESCCMD_TIMER_PERIOD     2000              // Periodic loop period (us)
+#define ESCCMD_TIMER_PERIOD     1000              // Periodic loop period (us): 1 kHz DShot frames (was 2000)
 #define ESCCMD_ESC_WATCHDOG     250000            // ESC arming watchdog timer (us)
 #define ESCCMD_TIMER_MAX_MISS   ( ESCCMD_ESC_WATCHDOG / ESCCMD_TIMER_PERIOD )
                                                   // Maximum missed tics before watchdog is triggered
-#define ESCCMD_THWD_LEVEL       20                // Maximum number of periods without throttle refresh
+#define ESCCMD_THWD_LEVEL       40                // Maximum number of periods without throttle refresh (40 ms at 1 kHz)
 
 #define ESCCMD_TLM_UART_SPEED   115200            // Baudrate of the telemetry serial transmission
 #define ESCCMD_TLM_BYTE_TIME    87                // Duration of one byte transmission (us)
 #define ESCCMD_TLM_LENGTH       10                // Number of bytes in the telemetry packet
 #define ESCCMD_TLM_MAX_PEND     1                 // Maximum number of telemetry packet pending
+#define ESCCMD_TLM_EVERY        2                 // Ask for telemetry on every Nth frame only: a reply
+                                                  // takes 0.87 ms, too long to request on every 1 ms frame
 #define ESCCMD_TLM_NB_POLES     14                // Number of motor poles
 #define ESCCMD_TLM_MAX_TEMP     100               // Maximum ESC temperature (°C)
 #define ESCCMD_TLM_MAX_CRC_ERR  5                 // Maximum CRC errors (per ESCCMD_TLM_PER iterations)

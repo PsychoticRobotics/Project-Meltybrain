@@ -64,12 +64,10 @@ void LIS331::setODR(data_rate drate) {
 
 void LIS331::readAxes(int16_t &x, int16_t &y, int16_t &z) {
    uint8_t data[6]; // create a buffer for our incoming data
-   LIS331_read(OUT_X_L, &data[0], 1);
-   LIS331_read(OUT_X_H, &data[1], 1);
-   LIS331_read(OUT_Y_L, &data[2], 1);
-   LIS331_read(OUT_Y_H, &data[3], 1);
-   LIS331_read(OUT_Z_L, &data[4], 1);
-   LIS331_read(OUT_Z_H, &data[5], 1);
+   // Read all six output registers in one transaction instead of six (about
+   // 3x faster over I2C). Bit 7 of the register address turns on address
+   // auto-increment for I2C; the SPI path already sets it.
+   LIS331_read(OUT_X_L | 0x80, data, 6);
    // The data that comes out is 12-bit data, left justified, so the lower
    //  four bits of the data are always zero. We need to right shift by four,
    //  then typecase the upper data to an integer type so it does a signed
@@ -206,8 +204,18 @@ void LIS331::intSrcConfig(int_sig_src src, uint8_t pin) {
 void LIS331::setFullScale(fs_range range) {
    uint8_t data;
    LIS331_read(CTRL_REG4, &data, 1);
-   data &= ~0xcf;
+   data &= ~0x30;   // clear only the full-scale bits (was ~0xcf, which cleared the others)
    data |= range << 4;
+   LIS331_write(CTRL_REG4, &data, 1);
+}
+
+void LIS331::setBDU(bool enable) {
+   // Block data update (CTRL_REG4 bit 7): the output registers keep a sample
+   // until both of its bytes have been read, so one read can't mix two samples.
+   uint8_t data;
+   LIS331_read(CTRL_REG4, &data, 1);
+   if (enable) data |= 0x80;
+   else        data &= ~0x80;
    LIS331_write(CTRL_REG4, &data, 1);
 }
 
