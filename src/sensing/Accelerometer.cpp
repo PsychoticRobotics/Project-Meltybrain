@@ -2,39 +2,67 @@
 #include "Config.h"
 #include <Wire.h>
 
-static constexpr uint8_t LIS331_WHO_AM_I    = 0x0F;
-static constexpr uint8_t H3LIS331DL_ID      = 0x32;  // a missing chip reads 0xFF
-static constexpr float   ACCEL_ZERO_MAX_G   = 5.0f;  // larger at-rest average = bad capture
+static constexpr uint8_t  LIS331_WHO_AM_I    = 0x0F;
+static constexpr uint8_t  H3LIS331DL_ID      = 0x32;  // a missing chip reads 0xFF
+static constexpr float    ACCEL_ZERO_MAX_G   = 5.0f;  // larger at-rest average = bad capture
 
-bool Accelerometer::init(int addr, uint8_t* idOut) {
+// The chips make a new sample every ~1000 µs, timed by their own oscillator,
+// which can run a few percent fast or slow. Reading every 900 µs picks up
+// each new sample without spending ~0.5 ms of I2C on a repeat read every loop.
+static constexpr uint32_t ACCEL_READ_PERIOD_US = 900;
+
+// Health tracking (see AccelerometerManager::refresh).
+static constexpr uint8_t  ACCEL_FAILS_TO_DROP  = 5;    // failed reads in a row (~5 ms)
+static constexpr uint32_t ACCEL_RETRY_MS       = 100;  // re-init a dropped sensor this often
+static constexpr uint32_t ACCEL_CHECK_MS       = 250;  // check a healthy sensor's settings this often
+
+// ─── Accelerometer ───────────────────────────────────────────────────────────
+
+bool Accelerometer::init(int address, uint8_t* idOut) {
+    addr        = address;
+    initialized = false;
+    if (idOut) *idOut = 0xFF;
+
+    // Cheap presence check first (one address byte), so retrying a missing
+    // chip every ACCEL_RETRY_MS costs almost nothing.
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() != 0) return false;
+
     base.setI2CAddr(addr);
     base.begin(LIS331::USE_I2C);
-    // Check the chip actually answers before trusting its readings.
     uint8_t id = base.readReg(LIS331_WHO_AM_I);
     if (idOut) *idOut = id;
-    if (id != H3LIS331DL_ID) {
-        initialized = false;
-        return false;
-    }
+    if (id != H3LIS331DL_ID) return false;
+
     base.setFullScale(LIS331::HIGH_RANGE);   // ±400 g range
     base.setBDU(true);                       // never mix bytes from two samples
     base.setODR(LIS331::DR_1000HZ);
-    uint8_t reg4 = base.readReg(CTRL_REG4);
-    if ((reg4 & 0xB0) != 0xB0)
+    _reg1 = base.readReg(CTRL_REG1);
+    _reg4 = base.readReg(CTRL_REG4);
+    if ((_reg4 & 0xB0) != 0xB0)
         Serial.printf("WARNING: accel 0x%02X CTRL_REG4=0x%02X (expected BDU + ±400 g bits 0xB0)\n",
-                      addr, reg4);
+                      addr, _reg4);
+    fails       = 0;
     initialized = true;
     return true;
 }
 
-Vec3 Accelerometer::fetch() {
+bool Accelerometer::fetch(Vec3& out) {
     // Physical axis convention (both sensors mounted identically):
     //   x → right  (positive = toward the right side of the robot)
     //   y → forward (positive = toward the front of the robot)
     //   z → up     (positive = away from the arena floor)
     int16_t x, y, z;
-    base.readAxes(x, y, z);
-    return { base.convertToG(400, x), base.convertToG(400, y), base.convertToG(400, z) };
+    if (!base.readAxes(x, y, z)) return false;
+    out = { base.convertToG(400, x), base.convertToG(400, y), base.convertToG(400, z) };
+    return true;
+}
+
+bool Accelerometer::configOk() {
+    uint8_t r1, r4;
+    if (!base.LIS331_read(CTRL_REG1, &r1, 1) || !base.LIS331_read(CTRL_REG4, &r4, 1))
+        return true;
+    return r1 == _reg1 && r4 == _reg4;
 }
 
 // ─── AccelerometerManager ────────────────────────────────────────────────────
@@ -47,55 +75,93 @@ static void reportInit(const char* name, int addr, bool ok, uint8_t id) {
 
 void AccelerometerManager::init(int addr1, int addr2) {
     uint8_t id1 = 0, id2 = 0;
-    bool ok1 = accel1.init(addr1, &id1);
-    bool ok2 = accel2.init(addr2, &id2);
+    bool ok1 = _accel[0].init(addr1, &id1);
+    bool ok2 = _accel[1].init(addr2, &id2);
     reportInit("Accelerometer 1", addr1, ok1, id1);
     reportInit("Accelerometer 2", addr2, ok2, id2);
-    if (!ok1)
-        Serial.println("WARNING: no accelerometer 1 — spin speed and heading are unavailable.");
-    else if (!ok2)
-        Serial.println("WARNING: running on accelerometer 1 alone (single-sensor fallback).");
+    if (!ok1 && !ok2)
+        Serial.println("WARNING: no accelerometers — spin speed and heading are unavailable.");
+    else if (!ok1 || !ok2)
+        Serial.printf("WARNING: running on accelerometer %d alone (single-sensor fallback).\n",
+                      ok1 ? 1 : 2);
 }
 
-// The chips make a new sample every ~1000 µs, timed by their own oscillator,
-// which can run a few percent fast or slow. Reading every 900 µs picks up
-// each new sample without spending ~0.5 ms of I2C on a repeat read every loop.
-static constexpr uint32_t ACCEL_READ_PERIOD_US = 900;
+bool AccelerometerManager::readSensor(uint8_t i) {
+    Accelerometer& a = _accel[i];
+    if (!a.initialized) return false;
 
-// Read both sensors (if a new sample can be ready) and cache the result. If a
-// calibration manager is attached, each reading gets its zero offsets and
-// gain tables applied.
+    Vec3 r;
+    if (a.fetch(r)) {
+        a.fails   = 0;
+        _raw[i]   = r;
+        _cache[i] = _cal ? _cal->apply(i, r) : r;
+        return true;
+    }
+    if (++a.fails >= ACCEL_FAILS_TO_DROP) {
+        a.initialized = false;
+        a.lastTryMs   = millis();
+        Serial.printf("WARNING: accelerometer %d stopped answering — dropped, retrying every %lu ms.\n",
+                      i + 1, (unsigned long)ACCEL_RETRY_MS);
+    }
+    return false;
+}
+
+void AccelerometerManager::maintain() {
+    uint32_t ms = millis();
+    for (uint8_t k = 0; k < 2; k++) {
+        uint8_t i = (_maintNext + k) & 1;
+        Accelerometer& a = _accel[i];
+        if (!a.initialized) {
+            if (ms - a.lastTryMs < ACCEL_RETRY_MS) continue;
+            a.lastTryMs = ms;
+            if (a.init(a.addr)) Serial.printf("[Accel] accelerometer %d is answering again.\n", i + 1);
+        } else {
+            if (ms - a.lastCheckMs < ACCEL_CHECK_MS) continue;
+            a.lastCheckMs = ms;
+            if (!a.configOk()) {
+                Serial.printf("WARNING: accelerometer %d lost its settings (chip reset?) — reconfiguring.\n", i + 1);
+                a.init(a.addr);
+            }
+        }
+        _maintNext = i ^ 1;   // look at the other sensor first next time
+        return;               // one I2C action per call
+    }
+}
+
+// Read both sensors if a new sample can be ready; otherwise use the spare
+// loop for at most one health action, so it never adds to a read loop.
 void AccelerometerManager::refresh(uint32_t now_us) {
     _fresh = false;
-    if (!accel1.initialized) return;
-    if (_haveRead && now_us - _lastReadUs < ACCEL_READ_PERIOD_US) return;
+    if (_haveRead && now_us - _lastReadUs < ACCEL_READ_PERIOD_US) {
+        maintain();
+        return;
+    }
     _lastReadUs = now_us;
     _haveRead   = true;
-    _fresh      = true;
 
-    _raw1 = accel1.fetch();
-    _raw2 = accel2.initialized ? accel2.fetch() : _raw1;
-
-    _cache1 = _cal ? _cal->apply(0, _raw1) : _raw1;
-    _cache2 = _cal ? _cal->apply(1, _raw2) : _raw2;
+    bool got1 = readSensor(0);
+    bool got2 = readSensor(1);
+    _fresh = got1 || got2;
 }
 
 // Blocking zero-G capture (~400 ms) — see Accelerometer.h.
 bool AccelerometerManager::captureZeroG(void (*idle)()) {
-    if (!accel1.initialized || !_cal) return false;
+    if (!_cal || (!isAccel1() && !isAccel2())) return false;
 
     Serial.println("[AccelCal] Capturing zero-G — keep robot still for ~400 ms...");
 
     // Read directly from the sensors (not the cached, calibrated path) so the
     // offsets are measured in the same raw space that apply() works in.
-    // Without a second sensor, sensor 2 gets sensor 1's readings.
-    bool dual = accel2.initialized;
-    Vec3 sum1, sum2;
-    for (uint16_t i = 0; i < ACCEL_CAL_ZERO_SAMPLES; i++) {
-        Vec3 r1 = accel1.fetch();
-        Vec3 r2 = dual ? accel2.fetch() : r1;
-        sum1 = sum1 + r1;
-        sum2 = sum2 + r2;
+    Vec3     sum[2];
+    uint16_t good[2] = {0, 0};
+    for (uint16_t n = 0; n < ACCEL_CAL_ZERO_SAMPLES; n++) {
+        for (uint8_t i = 0; i < 2; i++) {
+            Vec3 r;
+            if (_accel[i].initialized && _accel[i].fetch(r)) {
+                sum[i] = sum[i] + r;
+                good[i]++;
+            }
+        }
         // ~2 ms per sample → 200 samples ≈ 400 ms total. Run the idle hook
         // while waiting so the caller can keep the motors serviced.
         uint32_t t0 = micros();
@@ -103,23 +169,28 @@ bool AccelerometerManager::captureZeroG(void (*idle)()) {
             if (idle) idle();
         }
     }
-    Vec3 mean1 = sum1 * (1.0f / ACCEL_CAL_ZERO_SAMPLES);
-    Vec3 mean2 = sum2 * (1.0f / ACCEL_CAL_ZERO_SAMPLES);
 
-    // Reject a capture that can't be a robot at rest (a hard knock or a
-    // misbehaving sensor) and keep the offsets that were loaded from EEPROM.
-    const float means[6] = { mean1.x, mean1.y, mean1.z, mean2.x, mean2.y, mean2.z };
-    for (float m : means) {
-        if (fabsf(m) > ACCEL_ZERO_MAX_G) {
-            Serial.printf("[AccelCal] Zero-G REJECTED (an axis averaged %+.1f g) — keeping saved offsets.\n", m);
-            return false;
+    bool stored = false;
+    for (uint8_t i = 0; i < 2; i++) {
+        if (!_accel[i].initialized) continue;
+        if (good[i] < ACCEL_CAL_ZERO_SAMPLES / 2) {
+            Serial.printf("[AccelCal] Zero-G S%u REJECTED (only %u of %u reads worked) — keeping saved offsets.\n",
+                          i, good[i], ACCEL_CAL_ZERO_SAMPLES);
+            continue;
         }
+        Vec3 mean = sum[i] * (1.0f / good[i]);
+        // Reject a capture that can't be a robot at rest (a hard knock or a
+        // misbehaving sensor) and keep the offsets that were loaded from EEPROM.
+        float worst = fmaxf(fabsf(mean.x), fmaxf(fabsf(mean.y), fabsf(mean.z)));
+        if (worst > ACCEL_ZERO_MAX_G) {
+            Serial.printf("[AccelCal] Zero-G S%u REJECTED (an axis averaged %.1f g) — keeping saved offsets.\n",
+                          i, worst);
+            continue;
+        }
+        _cal->captureZero(i, mean);
+        stored = true;
     }
 
-    _cal->captureZero(0, mean1);
-    _cal->captureZero(1, mean2);
-
-    Serial.println("[AccelCal] Zero-G capture complete.");
-    return true;
+    if (stored) Serial.println("[AccelCal] Zero-G capture complete.");
+    return stored;
 }
-

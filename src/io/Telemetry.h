@@ -3,7 +3,7 @@
 
 // Usage:
 //
-//   Telemetry telemetry(estimator, motors);
+//   Telemetry telemetry(estimator, motors, rc, accelerometers);
 //
 //   setup():
 //     telemetry.init();
@@ -24,6 +24,8 @@
 class HeadingEstimator;
 // class MagnetometerTracker;   // ACCEL-ONLY
 class MotorManager;
+class CrsfReceiver;
+class AccelerometerManager;
 
 class Telemetry {
 public:
@@ -32,7 +34,9 @@ public:
     //           MagnetometerTracker& mag,
     //           MotorManager& motors);
     Telemetry(HeadingEstimator& estimator,
-              MotorManager& motors);
+              MotorManager& motors,
+              CrsfReceiver& rc,
+              AccelerometerManager& accel);
 
     void init();                                              // opens Serial4
     void update(uint32_t t_us,
@@ -55,6 +59,8 @@ private:
     HeadingEstimator*    _estimator;
     // MagnetometerTracker* _mag;   // ACCEL-ONLY
     MotorManager*        _motors;
+    CrsfReceiver*        _rc;
+    AccelerometerManager* _accel;
     uint32_t             _lastSend  = 0;
     float                _posX        = 0.0f;
     float                _posY        = 0.0f;

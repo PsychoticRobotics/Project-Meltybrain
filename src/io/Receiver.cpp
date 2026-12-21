@@ -65,7 +65,7 @@ bool CrsfReceiver::fetch(uint16_t channels[CRSF_NUM_CHANNELS], CrsfStatus* statu
         // We have a complete frame — validate CRC.
         // CRC covers bytes from 'type' byte to end of payload (excludes sync, length, crc).
         uint8_t crcPos = totalLen - 1;
-        if (crc8DvbS2(&_buf[2], frameLen - 1, _buf[crcPos])) {
+        if (crsfCrc8(&_buf[2], frameLen - 1) == _buf[crcPos]) {
             uint8_t frameType = _buf[2];
             const uint8_t* payload = &_buf[3];
 
@@ -111,26 +111,9 @@ bool CrsfReceiver::isLost() const {
  */
 void CrsfReceiver::decodeRcChannels(const uint8_t* p) {
     uint16_t raw[CRSF_NUM_CHANNELS];
-
-    raw[0]  = ((p[0]        | (uint16_t)p[1]  << 8)  & 0x07FF);
-    raw[1]  = ((p[1]  >> 3  | (uint16_t)p[2]  << 5)  & 0x07FF);
-    raw[2]  = ((p[2]  >> 6  | (uint16_t)p[3]  << 2  | (uint16_t)p[4]  << 10) & 0x07FF);
-    raw[3]  = ((p[4]  >> 1  | (uint16_t)p[5]  << 7)  & 0x07FF);
-    raw[4]  = ((p[5]  >> 4  | (uint16_t)p[6]  << 4)  & 0x07FF);
-    raw[5]  = ((p[6]  >> 7  | (uint16_t)p[7]  << 1  | (uint16_t)p[8]  << 9)  & 0x07FF);
-    raw[6]  = ((p[8]  >> 2  | (uint16_t)p[9]  << 6)  & 0x07FF);
-    raw[7]  = ((p[9]  >> 5  | (uint16_t)p[10] << 3)  & 0x07FF);
-    raw[8]  = ((p[11]       | (uint16_t)p[12] << 8)  & 0x07FF);
-    raw[9]  = ((p[12] >> 3  | (uint16_t)p[13] << 5)  & 0x07FF);
-    raw[10] = ((p[13] >> 6  | (uint16_t)p[14] << 2  | (uint16_t)p[15] << 10) & 0x07FF);
-    raw[11] = ((p[15] >> 1  | (uint16_t)p[16] << 7)  & 0x07FF);
-    raw[12] = ((p[16] >> 4  | (uint16_t)p[17] << 4)  & 0x07FF);
-    raw[13] = ((p[17] >> 7  | (uint16_t)p[18] << 1  | (uint16_t)p[19] << 9)  & 0x07FF);
-    raw[14] = ((p[19] >> 2  | (uint16_t)p[20] << 6)  & 0x07FF);
-    raw[15] = ((p[20] >> 5  | (uint16_t)p[21] << 3)  & 0x07FF);
-
+    crsfUnpackChannels(p, raw);
     for (int i = 0; i < CRSF_NUM_CHANNELS; i++) {
-        _channels[i] = mapChannel(raw[i]);
+        _channels[i] = crsfRawToUs(raw[i]);
     }
 }
 
@@ -151,25 +134,8 @@ void CrsfReceiver::decodeLinkStats(const uint8_t* p) {
     _txPower  = p[6];
 }
 
-/**
- * CRC-8/DVB-S2: polynomial 0xD5.
- * Covers the type byte and payload; excludes sync, length, and the CRC byte itself.
- */
-bool CrsfReceiver::crc8DvbS2(const uint8_t* buf, uint8_t len, uint8_t expected) const {
-    uint8_t crc = 0;
-    for (uint8_t i = 0; i < len; i++) {
-        crc ^= buf[i];
-        for (uint8_t bit = 0; bit < 8; bit++) {
-            crc = (crc & 0x80) ? (crc << 1) ^ 0xD5 : (crc << 1);
-        }
-    }
-    return crc == expected;
-}
-
-/**
- * Map raw 11-bit CRSF value (172–1811) to microseconds (1000–2000).
- */
-uint16_t CrsfReceiver::mapChannel(uint16_t raw) {
-    uint16_t us = (uint16_t)map((long)raw, CRSF_RAW_MIN, CRSF_RAW_MAX, RC_MIN, RC_MAX);
-    return constrain(us, RC_MIN, RC_MAX);
+uint8_t CrsfReceiver::rssiDbm() const {
+    if (_rssi1 == 0) return _rssi2;
+    if (_rssi2 == 0) return _rssi1;
+    return _rssi1 < _rssi2 ? _rssi1 : _rssi2;   // smaller magnitude = stronger
 }

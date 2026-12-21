@@ -2,6 +2,8 @@
 #include "HeadingEstimator.h"
 // #include "Magnetometer.h"   // ACCEL-ONLY
 #include "Motors.h"
+#include "Receiver.h"
+#include "Accelerometer.h"
 #include "Config.h"
 #include <Arduino.h>
 #include <string.h>
@@ -12,8 +14,10 @@
 //                      MotorManager& motors)
 //     : _estimator(&estimator), _mag(&mag), _motors(&motors) {}
 Telemetry::Telemetry(HeadingEstimator& estimator,
-                     MotorManager& motors)
-    : _estimator(&estimator), _motors(&motors) {}
+                     MotorManager& motors,
+                     CrsfReceiver& rc,
+                     AccelerometerManager& accel)
+    : _estimator(&estimator), _motors(&motors), _rc(&rc), _accel(&accel) {}
 
 void Telemetry::init() {
     Serial4.begin(TELEM_BAUD);
@@ -54,6 +58,8 @@ void Telemetry::update(uint32_t t_us, const uint16_t* channels, bool rcLost) {
         pkt.ch2 = channels[1];
         pkt.ch3 = channels[2];
     }
+    pkt.lq   = _rc->linkQuality();
+    pkt.rssi = _rc->rssiDbm();
 
     pkt.flags = 0;
     if (rcLost)               pkt.flags |= TELEM_FLAG_RC_LOST;
@@ -61,6 +67,8 @@ void Telemetry::update(uint32_t t_us, const uint16_t* channels, bool rcLost) {
     // if (_mag->isSpinning())   pkt.flags |= TELEM_FLAG_SPINNING;    // ACCEL-ONLY
     // Spinning fast enough for melty driving (same threshold the drive code uses).
     if (_estimator->getOmega() >= MIN_DRIVE_OMEGA) pkt.flags |= TELEM_FLAG_SPINNING;
+    if (_accel->isAccel1()) pkt.flags |= TELEM_FLAG_ACCEL1_OK;
+    if (_accel->isAccel2()) pkt.flags |= TELEM_FLAG_ACCEL2_OK;
     if (_posValid) {
         pkt.flags |= TELEM_FLAG_POS_VALID;
         pkt.pos_x  = _posX;

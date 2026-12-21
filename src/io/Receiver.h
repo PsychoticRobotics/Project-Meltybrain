@@ -11,26 +11,11 @@
 // NOTE: Serial1 (pin 0) is reserved for ESC 1 telemetry (ESCCMD index 0).
 //       CRSF uses Serial5 to avoid that conflict.
 
-#define CRSF_NUM_CHANNELS       16      // analog channels in one RC frame
-#define CRSF_RAW_MIN            172     // raw 11-bit minimum
-#define CRSF_RAW_MID            992     // raw 11-bit midpoint
-#define CRSF_RAW_MAX            1811    // raw 11-bit maximum
-
-#define RC_MIN                  1000    // output range in microseconds
-#define RC_MID                  1500
-#define RC_MAX                  2000
+// Channel counts, RC_MIN/MID/MAX and the decoding / stick-scaling maths
+// (rcStick, rcThrottle, rcDeadband) are in core/RcInput.h.
+#include "RcInput.h"
 
 #define CRSF_FAILSAFE_TIMEOUT_MS  200   // ms without an RC frame before the link counts as lost
-
-// Receiver µs → stick position in [-1, 1] (RC_MID = 0).
-inline float rcStick(float us) {
-    return constrain((us - RC_MID) / ((RC_MAX - RC_MIN) * 0.5f), -1.0f, 1.0f);
-}
-
-// Receiver µs → throttle in [0, 1].
-inline float rcThrottle(float us) {
-    return constrain((us - RC_MIN) / (float)(RC_MAX - RC_MIN), 0.0f, 1.0f);
-}
 
 // ─── Status ──────────────────────────────────────────────────────────────────
 
@@ -72,12 +57,17 @@ public:
     /** True when no valid frame has arrived within CRSF_FAILSAFE_TIMEOUT_MS. */
     bool isLost() const;
 
+    /** Uplink link quality, 0–100 % (0 until the first link-stats frame). */
+    uint8_t linkQuality() const { return _lq; }
+
+    /** Stronger antenna's uplink RSSI as a positive number (45 = −45 dBm); 0 = no data. */
+    uint8_t rssiDbm() const;
+
 private:
     // Frame parsing
     bool readFrame();
     void decodeRcChannels(const uint8_t* payload);
     void decodeLinkStats(const uint8_t* payload);
-    bool crc8DvbS2(const uint8_t* buf, uint8_t len, uint8_t expected) const;
 
     // Serial buffer
     static constexpr uint8_t CRSF_MAX_FRAME = 64;
@@ -96,8 +86,5 @@ private:
     uint8_t _txPower = 0;
 
     uint32_t _lastFrameMs = 0;
-
-    // Helpers
-    static uint16_t mapChannel(uint16_t raw);
 };
 

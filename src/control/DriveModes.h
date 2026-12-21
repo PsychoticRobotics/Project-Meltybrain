@@ -14,7 +14,7 @@
 //       wall_dist, wall_bearing
 //   );
 //   if (cmd.isTank) motors.on(cmd.left, cmd.right);
-//   else            melty.move(cmd.x, cmd.y, cmd.throttle);
+//   else            melty.move(cmd.x, cmd.y, cmd.throttle, cmd.turn, now_us);
 //
 // Mode is selected by an RC switch on MODE_SELECT_CH (see Config.h).
 
@@ -41,7 +41,7 @@ enum class AutoState : uint8_t {
 // ─── Drive command ────────────────────────────────────────────────────────────
 // Produced by DriveModes::update().
 // isTank == true  → call motors.on(left, right)
-// isTank == false → call melty.move(x, y, throttle)
+// isTank == false → call melty.move(x, y, throttle, turn, now_us)
 
 struct DriveCommand {
     bool  isTank;
@@ -52,6 +52,7 @@ struct DriveCommand {
     float x;             // translation, [-1, 1], + = right
     float y;             // translation, [-1, 1], + = forward
     float throttle;      // spin throttle, [0, 1]
+    float turn;          // turn rate, [-1, 1] of TURN_RATE_DEG_S, + = right
 };
 
 // ─── DriveModes ─────────────────────────────────────────────────────────────────

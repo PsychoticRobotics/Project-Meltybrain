@@ -62,12 +62,12 @@ void LIS331::setODR(data_rate drate) {
    LIS331_write(CTRL_REG1, &data, 1); // write the new value to CTRL_REG1
 }
 
-void LIS331::readAxes(int16_t &x, int16_t &y, int16_t &z) {
+bool LIS331::readAxes(int16_t &x, int16_t &y, int16_t &z) {
    uint8_t data[6]; // create a buffer for our incoming data
    // Read all six output registers in one transaction instead of six (about
    // 3x faster over I2C). Bit 7 of the register address turns on address
    // auto-increment for I2C; the SPI path already sets it.
-   LIS331_read(OUT_X_L | 0x80, data, 6);
+   if (!LIS331_read(OUT_X_L | 0x80, data, 6)) return false;
    // The data that comes out is 12-bit data, left justified, so the lower
    //  four bits of the data are always zero. We need to right shift by four,
    //  then typecase the upper data to an integer type so it does a signed
@@ -78,10 +78,11 @@ void LIS331::readAxes(int16_t &x, int16_t &y, int16_t &z) {
    x = x >> 4;
    y = y >> 4;
    z = z >> 4;
+   return true;
 }
 
 uint8_t LIS331::readReg(uint8_t reg_address) {
-   uint8_t data;
+   uint8_t data = 0xFF;   // what a missing chip reads as
    LIS331_read(reg_address, &data, 1);
    return data;
 }
@@ -310,16 +311,22 @@ void LIS331::LIS331_write(uint8_t reg_address, uint8_t *data, uint8_t len) {
    }
 }
 
-void LIS331::LIS331_read(uint8_t reg_address, uint8_t *data, uint8_t len) {
+bool LIS331::LIS331_read(uint8_t reg_address, uint8_t *data, uint8_t len) {
    if (mode == USE_I2C) {
-      // I2C read handling code
+      // I2C read handling code. Fails if the chip doesn't acknowledge the
+      // register address or sends back fewer bytes than asked for (missing
+      // bytes read as 0xFF).
       Wire.beginTransmission(address);
       Wire.write(reg_address);
-      Wire.endTransmission();
-      Wire.requestFrom(address, len);
+      if (Wire.endTransmission() != 0) {
+         for (int i = 0; i < len; i++) data[i] = 0xFF;
+         return false;
+      }
+      bool ok = Wire.requestFrom(address, len) == len;
       for (int i = 0; i < len; i++) {
          data[i] = Wire.read();
       }
+      return ok;
    } else {
       // SPI read handling code
       digitalWrite(CSPin, LOW);
@@ -328,6 +335,7 @@ void LIS331::LIS331_read(uint8_t reg_address, uint8_t *data, uint8_t len) {
          data[i] = SPI.transfer(0);
       }
       digitalWrite(CSPin, HIGH);
+      return true;   // SPI has no acknowledge to check
    }
 }
 

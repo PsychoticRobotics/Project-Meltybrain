@@ -1,4 +1,5 @@
 #include "HeadingEstimator.h"
+#include "Angle.h"
 #include <math.h>
 
 // Accelerometer readings arrive in g; multiply by this to get m/s² so that
@@ -10,13 +11,6 @@ static constexpr float G_TO_MPS2 = 9.80665f;
 // weights (0.8/0.2 and 0.9/0.1) at a 1 kHz loop.
 static constexpr float OMEGA_FILTER_TAU_S  = 0.004f;  // two-sensor ω
 static constexpr float SINGLE_FILTER_TAU_S = 0.009f;  // single-sensor accel
-
-// Wrap an angle into [0, 2π).
-static float wrapAngle(float a) {
-    a = fmodf(a, 2.0f * PI);
-    if (a < 0.0f) a += 2.0f * PI;
-    return a;
-}
 
 // ACCEL-ONLY: magnetometer and its fusion gain removed
 // HeadingEstimator::HeadingEstimator(AccelerometerManager& accel,
@@ -45,8 +39,24 @@ void HeadingEstimator::update(uint32_t t_us) {
     float dt = (float)(t_us - _lastTime) * 1e-6f;  // seconds
     _lastTime = t_us;
 
+    // ── Pick the sensors ──────────────────────────────────────────────────────
+    Source src = _accel->isDual()   ? Source::BOTH
+               : _accel->isAccel1() ? Source::ONLY1
+               : _accel->isAccel2() ? Source::ONLY2
+               :                      Source::NONE;
+    if (src != _source) {
+        // Seed the single-sensor filter from the current ω so the estimate
+        // carries on smoothly instead of restarting from zero.
+        float r = (src == Source::ONLY2) ? _r2 : _r1;
+        _filteredAccel = _omega * _omega * r / G_TO_MPS2;
+        static const char* names[] = { "no sensors — holding the last spin rate",
+                                       "both sensors", "sensor 1 only", "sensor 2 only" };
+        Serial.printf("[Heading] now using %s\n", names[(int)src]);
+        _source = src;
+    }
+
     // ── ω estimation ──────────────────────────────────────────────────────────
-    if (_accel->isDual()) {
+    if (src == Source::BOTH) {
         // ── Two-sensor differential formula ──────────────────────────────────
         //
         // Physical layout:
@@ -84,14 +94,19 @@ void HeadingEstimator::update(uint32_t t_us) {
         // omegaSq ≤ 0 → robot is not yet spinning (or sign convention is flipped);
         // hold the previous _omega until a valid reading arrives.
 
-    } else {
+    } else if (src != Source::NONE) {
         // ── Single-sensor fallback ────────────────────────────────────────────
-        // Centripetal acceleration ≈ sensor x (right axis); treat _r1 as the
-        // fixed spin radius (11.3 mm from centre to sensor chip).
-        float normalAccel = _accel->fetchXYZ1().x;
+        // Centripetal acceleration ≈ sensor x (right axis), with that sensor's
+        // distance from centre as the fixed spin radius. From the formulas
+        // above with Cx = 0: ax1 = +ω²·_r1 and ax2 = −ω²·_r2.
+        float normalAccel = (src == Source::ONLY1) ?  _accel->fetchXYZ1().x
+                                                   : -_accel->fetchXYZ2().x;
+        float r = (src == Source::ONLY1) ? _r1 : _r2;
         _filteredAccel   += dt / (SINGLE_FILTER_TAU_S + dt) * (normalAccel - _filteredAccel);
-        _omega = sqrtf(fmaxf(_filteredAccel * G_TO_MPS2 / _r1, 0.0f));
+        _omega = sqrtf(fmaxf(_filteredAccel * G_TO_MPS2 / r, 0.0f));
     }
+    // Source::NONE: hold the last ω, so the heading keeps turning at the last
+    // known rate until a sensor answers again.
 
     _angle += _omega * dt;
 

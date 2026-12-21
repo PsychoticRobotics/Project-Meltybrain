@@ -63,6 +63,12 @@ private:
     float    _omega         = 0.0f;
     float    _filteredAccel = 0.0f;  // used in single-sensor fallback path only
 
+    // Which sensors the ω estimate uses. Chosen every update from the
+    // accelerometers' health, so a sensor dropping out mid-fight switches to
+    // the single-sensor formula instead of feeding it a dead reading.
+    enum class Source : uint8_t { NONE, BOTH, ONLY1, ONLY2 };
+    Source   _source        = Source::BOTH;
+
     uint32_t _lastTime      = 0;
     bool     _firstUpdate   = true;
 };

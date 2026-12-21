@@ -1,42 +1,43 @@
 #include "MeltyDrive.h"
+#include "MeltyMath.h"
+#include "Angle.h"
 #include "Config.h"
+#include <ESCCMD.h>
+
+// A new motor command only reaches the ESC at the next DShot frame, so on
+// average it takes effect half a frame period after the ideal moment.
+static constexpr float FRAME_DELAY_S = ESCCMD_TIMER_PERIOD * 0.5e-6f;
+
+// A gap longer than this means move() wasn't being called (disarmed, tank
+// mode, radio lost), so don't apply a turn for the whole gap.
+static constexpr float MAX_TURN_DT_S = 0.05f;
 
 MeltyDrive::MeltyDrive(HeadingEstimator& estimator, MotorManager& motors)
     : _estimator(&estimator), _motors(&motors) {}
 
-// True when theta is within ±90° of direction.
-static bool isWithinHalfTurn(float theta, float direction) {
-    float diff = fmodf(direction - theta + 2 * PI, 2 * PI);
-    return diff < PI / 2 || diff >= 3 * PI / 2;
-}
+void MeltyDrive::move(float x, float y, float throttle, float turn, uint32_t now_us) {
+    float dt = _haveLast ? (now_us - _lastUs) * 1e-6f : 0.0f;
+    _lastUs   = now_us;
+    _haveLast = true;
+    if (dt > MAX_TURN_DT_S) dt = 0.0f;
 
-void MeltyDrive::move(float x, float y, float throttle) {
-    throttle = constrain(throttle, 0.0f, 1.0f);
-    if (throttle < 0.05f) throttle = 0;   // throttle deadband
-
-    float direction = atan2f(x, y);
-    if (direction < 0) direction += 2 * PI;
-    // The estimated angle always counts up, but in reversed (CCW) spin the real
-    // heading counts down, so mirror the stick (right <-> left) to match.
-    if (spinReversed) direction = 2 * PI - direction;
-    float magnitude = sqrtf(x * x + y * y);
-    if (magnitude > 1.0f) magnitude = 1.0f;
-    magnitude *= MAX_DRIVE_MAGNITUDE;  // map full stick [0, 1] onto [0, MAX_DRIVE_MAGNITUDE]
-    // Clamp magnitude so the average stays exactly at throttle, the high side
-    // stays ≤ 1, and the low side stays ≥ MOTOR_MIN_THROTTLE (lower commands are
-    // dropped by Motor::on, which would leave that motor stuck at the high side).
-    magnitude = fminf(magnitude, fminf(2.0f * (throttle - MOTOR_MIN_THROTTLE),
-                                       2.0f * (1.0f - throttle)));
-    if (magnitude < 0.0f) magnitude = 0.0f;   // throttle below the minimum: no translation
-
-    float lo = throttle - magnitude / 2.0f;
-    float hi = throttle + magnitude / 2.0f;
-
-    bool inHalf = isWithinHalfTurn(_estimator->getAngle(), direction);
-    if (spinReversed) inHalf = !inHalf;   // reversed spin also flips which way the speed difference pushes
-    if (inHalf) {
-        _motors->on(lo, hi);
-    } else {
-        _motors->on(hi, lo);
+    // ── Turning: rotate "forward" ─────────────────────────────────────────────
+    // Adding to the estimated angle moves the point where it reads 0 (forward,
+    // and where the LED lights) against the spin. So a right (clockwise) turn
+    // subtracts in clockwise spin and adds in counter-clockwise spin.
+    if (turn != 0.0f && dt > 0.0f) {
+        float delta = turn * TURN_RATE_DEG_S * DEG_TO_RAD_F * dt;
+        _estimator->correctAngle(spinReversed ? delta : -delta);
     }
+
+    // ── Phase lead ────────────────────────────────────────────────────────────
+    // Switch the motors where the robot will be when the push actually lands:
+    // a fixed lead for motor lag plus the DShot frame delay at the current
+    // spin speed. The estimated angle counts up in either spin direction, so
+    // the lead is always added.
+    float lead  = PHASE_LEAD_DEG * DEG_TO_RAD_F + _estimator->getOmega() * FRAME_DELAY_S;
+    float theta = wrapAngle(_estimator->getAngle() + lead);
+
+    MotorPair m = meltyMotors(x, y, throttle, theta, spinReversed);
+    _motors->on(m.left, m.right);
 }

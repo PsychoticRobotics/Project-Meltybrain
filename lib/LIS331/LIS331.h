@@ -72,7 +72,7 @@ public:
 
    void setODR(data_rate drate);
 
-   void readAxes(int16_t &x, int16_t &y, int16_t &z);
+   bool readAxes(int16_t &x, int16_t &y, int16_t &z);   // false if the read failed
 
    uint8_t readReg(uint8_t reg_address);
 
@@ -109,7 +109,7 @@ public:
 
    void setIntThreshold(uint8_t threshold, uint8_t intSource);
 
-   void LIS331_read(uint8_t address, uint8_t *data, uint8_t len);
+   bool LIS331_read(uint8_t address, uint8_t *data, uint8_t len);   // false if the chip didn't answer
 
 private:
 

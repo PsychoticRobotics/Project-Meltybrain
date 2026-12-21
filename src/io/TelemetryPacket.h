@@ -48,12 +48,14 @@ struct TelemetryPacket {
                              // only valid when TELEM_FLAG_POS_VALID is set
     float    opp_bearing;    // bearing (radians, 0–2π) to nearest opponent target
                              // only valid when TELEM_FLAG_OPP_VALID is set
+    uint8_t  lq;             // radio uplink link quality, 0–100 %
+    uint8_t  rssi;           // stronger antenna's uplink RSSI, positive (45 = −45 dBm); 0 = no data
 };
 #pragma pack(pop)
 
 // Both ends must agree on this size. If you change the struct, update this
 // number here and in the ESP32 copy together.
-static_assert(sizeof(TelemetryPacket) == 57, "TelemetryPacket layout changed — update both copies");
+static_assert(sizeof(TelemetryPacket) == 59, "TelemetryPacket layout changed — update both copies");
 
 // flags bit field
 #define TELEM_FLAG_RC_LOST    0x01   // receiver signal lost
@@ -61,6 +63,8 @@ static_assert(sizeof(TelemetryPacket) == 57, "TelemetryPacket layout changed —
 #define TELEM_FLAG_SPINNING   0x04   // spin rate estimate is valid
 #define TELEM_FLAG_POS_VALID  0x08   // pos_x / pos_y are valid (IR arena tracker)
 #define TELEM_FLAG_OPP_VALID  0x10   // opp_bearing is valid (opponent detected)
+#define TELEM_FLAG_ACCEL1_OK  0x20   // accelerometer 1 is answering
+#define TELEM_FLAG_ACCEL2_OK  0x40   // accelerometer 2 is answering
 
 // CRC-8 (poly 0x07, init 0x00). Defined inline so both ends share identical code.
 static inline uint8_t telem_crc8(const uint8_t* data, uint32_t len) {

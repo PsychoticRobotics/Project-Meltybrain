@@ -96,6 +96,7 @@ DriveCommand DriveModes::_melty(const uint16_t* rc) {
     cmd.x        = rcStick(rc[STICK_X_CH]);
     cmd.y        = rcStick(rc[STICK_Y_CH]);
     cmd.throttle = rcThrottle(rc[THROTTLE_CH]);
+    cmd.turn     = rcDeadband(rcStick(rc[TURN_CH]), TURN_DEADBAND);
     return cmd;
 }
 

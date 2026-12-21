@@ -28,7 +28,7 @@ MotorManager             motors;
 CrsfReceiver             rc;
 MeltyDrive               melty(estimator, motors);
 // Telemetry                telemetry(estimator, mag, motors);   ACCEL-ONLY: no magnetometer
-Telemetry                telemetry(estimator, motors);
+Telemetry                telemetry(estimator, motors, rc, accelerometers);
 DriveModes               driveModes;
 Arming                   arming;
 // Calibration mode's slow steps (zero-G capture, EEPROM save) call this while
@@ -223,7 +223,7 @@ void loop() {
     if (cmd.isTank) {
         motors.on(cmd.left, cmd.right);   // already mixed and scaled by DriveModes
     } else {
-        melty.move(cmd.x, cmd.y, cmd.throttle);
+        melty.move(cmd.x, cmd.y, cmd.throttle, cmd.turn, currentTime);
     }
 
     debugPeriodic(channels, motors, melty.spinReversed);
