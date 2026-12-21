@@ -6,7 +6,7 @@
 // Arm switch (CH5) with a throttle-low interlock.
 //
 // The robot is armed only once the arm switch has been turned on while the
-// throttle (CH3) was below ARM_THROTTLE_MAX_US, so it never spins up the moment
+// throttle (CH3) was below THROTTLE_LOW_US, so it never spins up the moment
 // it's armed. Turning the switch off disarms it. Call reset() after a radio
 // dropout or calibration mode so the throttle has to be lowered again.
 // Thresholds live in Config.h.

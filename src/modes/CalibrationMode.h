@@ -13,7 +13,8 @@ class HeadingEstimator;
 //        (CH3) is below 1100 µs. The drive loop doesn't run while it's active,
 //        so the robot stays still.
 //
-// While active (thresholds in µs, RC_MID = 1500):
+// While active (thresholds in µs, RC_MID = 1500; 1700 / 1300 / 1100 are
+// STICK_HIGH_US / STICK_LOW_US / THROTTLE_LOW_US in Config.h):
 //   CH1 > 1700 / < 1300   → nudge the working gain factor up / down
 //   CH2 < 1200, held 2 s  → zero-G capture (robot must be still)
 //   CH9 > 1700, held 2 s  → commit the current point to the gain tables

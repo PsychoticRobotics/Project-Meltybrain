@@ -27,35 +27,14 @@ bool Accelerometer::init(int addr, uint8_t* idOut) {
     return true;
 }
 
-// Set per-axis offset (additive) and scale (multiplicative) for this accelerometer.
-// Applied as: adjusted = (raw + offset) * scale
-void Accelerometer::setAdjustment(Vec3d offset, Vec3d scale) {
-    _offset = offset;
-    _scale  = scale;
-}
-
-Vec3d Accelerometer::fetch() {
+Vec3 Accelerometer::fetch() {
     // Physical axis convention (both sensors mounted identically):
     //   x → right  (positive = toward the right side of the robot)
     //   y → forward (positive = toward the front of the robot)
     //   z → up     (positive = away from the arena floor)
     int16_t x, y, z;
     base.readAxes(x, y, z);
-
-    Vec3d raw{
-        base.convertToG(400, x),  // right
-        base.convertToG(400, y),  // forward
-        base.convertToG(400, z)   // up
-    };
-
-    // Apply per-accelerometer offset then scale
-    Vec3d adjusted{
-        (raw.x() + _offset.x()) * _scale.x(),
-        (raw.y() + _offset.y()) * _scale.y(),
-        (raw.z() + _offset.z()) * _scale.z()
-    };
-
-    return adjusted;
+    return { base.convertToG(400, x), base.convertToG(400, y), base.convertToG(400, z) };
 }
 
 // ─── AccelerometerManager ────────────────────────────────────────────────────
@@ -78,88 +57,45 @@ void AccelerometerManager::init(int addr1, int addr2) {
         Serial.println("WARNING: running on accelerometer 1 alone (single-sensor fallback).");
 }
 
-void AccelerometerManager::init(int addr) {
-    uint8_t id = 0;
-    bool ok = accel1.init(addr, &id);
-    reportInit("Accelerometer", addr, ok, id);
-}
+// The chips make a new sample every ~1000 µs, timed by their own oscillator,
+// which can run a few percent fast or slow. Reading every 900 µs picks up
+// each new sample without spending ~0.5 ms of I2C on a repeat read every loop.
+static constexpr uint32_t ACCEL_READ_PERIOD_US = 900;
 
-// Set per-accelerometer adjustments independently.
-// offset: additive correction per axis  (e.g. bias zeroing)
-// scale:  multiplicative correction per axis (e.g. sensitivity mismatch)
-// Applied as: adjusted = (raw + offset) * scale
-void AccelerometerManager::setAdjustments(
-    Vec3d offset1, Vec3d scale1,
-    Vec3d offset2, Vec3d scale2)
-{
-    accel1.setAdjustment(offset1, scale1);
-    accel2.setAdjustment(offset2, scale2);
-}
-
-// Read sensors once and cache the result. Call at the start of each loop iteration.
-// If a calibration manager is attached, each sensor's reading is corrected
-// before averaging: the separation axis (x) gets the zero offset and gain
-// table, y and z get the zero offset only.
-void AccelerometerManager::refresh() {
+// Read both sensors (if a new sample can be ready) and cache the result. If a
+// calibration manager is attached, each reading gets its zero offsets and
+// gain tables applied.
+void AccelerometerManager::refresh(uint32_t now_us) {
+    _fresh = false;
     if (!accel1.initialized) return;
+    if (_haveRead && now_us - _lastReadUs < ACCEL_READ_PERIOD_US) return;
+    _lastReadUs = now_us;
+    _haveRead   = true;
+    _fresh      = true;
 
-    _cache1 = accel1.fetch();
-    _cache2 = accel2.initialized ? accel2.fetch() : _cache1;
+    _raw1 = accel1.fetch();
+    _raw2 = accel2.initialized ? accel2.fetch() : _raw1;
 
-    // Snapshot before runtime calibration (used when committing cal points).
-    _raw1 = _cache1;
-    _raw2 = _cache2;
-
-    if (_cal) {
-        // x (separation axis, left-right): full correction — zero offset + gain table.
-        _cache1.x() = _cal->apply (0, (float)_cache1.x());
-        _cache2.x() = _cal->apply (1, (float)_cache2.x());
-        // y (forward axis) and z (up axis): zero offset only.
-        _cache1.y() = _cal->applyY(0, (float)_cache1.y());
-        _cache2.y() = _cal->applyY(1, (float)_cache2.y());
-        _cache1.z() = _cal->applyZ(0, (float)_cache1.z());
-        _cache2.z() = _cal->applyZ(1, (float)_cache2.z());
-    }
-
-    _cache = accel2.initialized ? (_cache1 + _cache2) * 0.5 : _cache1;
+    _cache1 = _cal ? _cal->apply(0, _raw1) : _raw1;
+    _cache2 = _cal ? _cal->apply(1, _raw2) : _raw2;
 }
 
-// Returns the averaged (or single-sensor) raw XYZ reading — call refresh() first.
-Vec3d AccelerometerManager::fetchXYZ() {
-    return _cache;
-}
-
-
-// Individual per-sensor raw readings — call refresh() first.
-// Used by HeadingEstimator for the differential centre-of-rotation calculation.
-// If only one accelerometer is fitted, both return the same value.
-Vec3d AccelerometerManager::fetchXYZ1() { return _cache1; }
-Vec3d AccelerometerManager::fetchXYZ2() { return _cache2; }
-
-// Blocking zero-G capture (~400 ms).
-// Reads ACCEL_CAL_ZERO_SAMPLES raw samples directly from each sensor (bypassing
-// the cached / calibrated path so the capture is self-consistent), averages them,
-// and stores the result via the attached calibration manager.
-// The robot MUST be stationary during this call.
+// Blocking zero-G capture (~400 ms) — see Accelerometer.h.
 bool AccelerometerManager::captureZeroG(void (*idle)()) {
     if (!accel1.initialized || !_cal) return false;
 
     Serial.println("[AccelCal] Capturing zero-G — keep robot still for ~400 ms...");
 
-    // Accumulate raw readings for both axes on both sensors.
-    // Reading directly from sensor objects (not cached path) so the offsets are
-    // measured in the same raw space that apply() / applyY() operate on.
-    float sumX0 = 0.0f, sumX1 = 0.0f;
-    float sumY0 = 0.0f, sumY1 = 0.0f;
-    float sumZ0 = 0.0f, sumZ1 = 0.0f;
+    // Read directly from the sensors (not the cached, calibrated path) so the
+    // offsets are measured in the same raw space that apply() works in.
+    // Without a second sensor, sensor 2 gets sensor 1's readings.
     bool dual = accel2.initialized;
-
+    Vec3 sum1, sum2;
     for (uint16_t i = 0; i < ACCEL_CAL_ZERO_SAMPLES; i++) {
-        Vec3d r0 = accel1.fetch();
-        Vec3d r1 = dual ? accel2.fetch() : r0;
-        sumX0 += (float)r0.x();  sumX1 += (float)r1.x();
-        sumY0 += (float)r0.y();  sumY1 += (float)r1.y();
-        sumZ0 += (float)r0.z();  sumZ1 += (float)r1.z();
+        Vec3 r1 = accel1.fetch();
+        Vec3 r2 = dual ? accel2.fetch() : r1;
+        sum1 = sum1 + r1;
+        sum2 = sum2 + r2;
         // ~2 ms per sample → 200 samples ≈ 400 ms total. Run the idle hook
         // while waiting so the caller can keep the motors serviced.
         uint32_t t0 = micros();
@@ -167,12 +103,12 @@ bool AccelerometerManager::captureZeroG(void (*idle)()) {
             if (idle) idle();
         }
     }
-
-    float n = (float)ACCEL_CAL_ZERO_SAMPLES;
+    Vec3 mean1 = sum1 * (1.0f / ACCEL_CAL_ZERO_SAMPLES);
+    Vec3 mean2 = sum2 * (1.0f / ACCEL_CAL_ZERO_SAMPLES);
 
     // Reject a capture that can't be a robot at rest (a hard knock or a
     // misbehaving sensor) and keep the offsets that were loaded from EEPROM.
-    float means[6] = { sumX0/n, sumY0/n, sumZ0/n, sumX1/n, sumY1/n, sumZ1/n };
+    const float means[6] = { mean1.x, mean1.y, mean1.z, mean2.x, mean2.y, mean2.z };
     for (float m : means) {
         if (fabsf(m) > ACCEL_ZERO_MAX_G) {
             Serial.printf("[AccelCal] Zero-G REJECTED (an axis averaged %+.1f g) — keeping saved offsets.\n", m);
@@ -180,12 +116,8 @@ bool AccelerometerManager::captureZeroG(void (*idle)()) {
         }
     }
 
-    _cal->captureZero (0, sumX0 / n);
-    _cal->captureZero (1, dual ? sumX1 / n : sumX0 / n);
-    _cal->captureZeroY(0, sumY0 / n);
-    _cal->captureZeroY(1, dual ? sumY1 / n : sumY0 / n);
-    _cal->captureZeroZ(0, sumZ0 / n);
-    _cal->captureZeroZ(1, dual ? sumZ1 / n : sumZ0 / n);
+    _cal->captureZero(0, mean1);
+    _cal->captureZero(1, mean2);
 
     Serial.println("[AccelCal] Zero-G capture complete.");
     return true;

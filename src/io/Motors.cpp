@@ -1,6 +1,12 @@
 #include "Motors.h"
+#include "Config.h"
 #include <ESCCMD.h>
 #include <Arduino.h>
+
+// The melty low side must stay at or above the deadband, or Motor::on would
+// drop it and that motor would stay at the high-side speed.
+static_assert((int)(MOTOR_MIN_THROTTLE * ESCCMD_MAX_3D_THROTTLE) >= MOTOR_DEADBAND_CMD,
+              "MOTOR_MIN_THROTTLE is inside the Motor::on deadband");
 
 // --- Motor ---
 
@@ -14,7 +20,7 @@ void Motor::on(float throttle) {
     // Deadband: skip very low commands that cause BOING startup-failure in 3D mode.
     // Values below the threshold are treated as stop — the ESCCMD throttle watchdog
     // fires after ~40 ms and sends DShot MOTOR_STOP (command 0) automatically.
-    if (abs(cmd) < 48) return;
+    if (abs(cmd) < MOTOR_DEADBAND_CMD) return;
     ESCCMD_throttle(motorIndex, cmd);
 }
 
@@ -41,11 +47,6 @@ void MotorManager::service() {
     for (int n = 0; n < 250; n++) {
         if (ESCCMD_tic() != ESCCMD_TIC_OCCURED) break;
     }
-}
-
-void MotorManager::on(float throttle) {
-    motor1.on(throttle);
-    motor2.on(throttle);
 }
 
 void MotorManager::on(float throttle1, float throttle2) {

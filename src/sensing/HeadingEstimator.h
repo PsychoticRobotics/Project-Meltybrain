@@ -3,19 +3,19 @@
 
 // Usage:
 //
-//   // Defaults: y1 = y2 = 11.3 mm (v1 board). With one accelerometer, y1 is
+//   // Defaults: r1 = r2 = 11.3 mm (v1 board). With one accelerometer, r1 is
 //   // used as the spin radius for the single-sensor fallback.
 //   HeadingEstimator estimator(accelerometers);
 //
 //   // Other geometry: distance from the geometric centre to each sensor (m)
-//   HeadingEstimator estimator(accelerometers, /*y1=*/0.0127f, /*y2=*/0.0127f);
+//   HeadingEstimator estimator(accelerometers, /*r1=*/0.0127f, /*r2=*/0.0127f);
 //
 //   setup():
 //     accelerometers.init(addr1, addr2);  // both sensors for dual mode
 //
 //   loop():
-//     accelerometers.refresh();
-//     estimator.update(currentTime);   // must come after refresh()
+//     accelerometers.refresh(now);
+//     estimator.update(now);           // must come after refresh()
 //     float angle = estimator.getAngle();
 //     float omega = estimator.getOmega();
 
@@ -24,11 +24,11 @@
 
 class HeadingEstimator {
 public:
-    // y1, y2     : distance from the robot's geometric centre to each accelerometer
+    // r1, r2     : distance from the robot's geometric centre to each accelerometer
     //              along the separation axis (left-right = sensor x), in metres.
     //              The two sensors are 22.6 mm chip-to-chip; midpoint = centre,
-    //              so y1 = y2 = 11.3 mm = 0.0113 m.
-    //              When only one accelerometer is fitted, y1 is used as the spin
+    //              so r1 = r2 = 11.3 mm = 0.0113 m.
+    //              When only one accelerometer is fitted, r1 is used as the spin
     //              radius for the single-sensor fallback.
     // fusionGain : magnetometer soft-correction weight per update (try 0.005)
     // ACCEL-ONLY: magnetometer and its fusion gain removed from the constructor
@@ -38,8 +38,8 @@ public:
     //                float y2         = 0.0113f,
     //                float fusionGain = 0.005f);
     HeadingEstimator(AccelerometerManager& accel,
-                   float y1         = 0.0113f,
-                   float y2         = 0.0113f);
+                   float r1         = 0.0113f,
+                   float r2         = 0.0113f);
 
     void  update(uint32_t t_us);
 
@@ -55,8 +55,8 @@ private:
     AccelerometerManager* _accel;
     // MagnetometerTracker*  _mag;   // ACCEL-ONLY
 
-    float    _y1;            // physical distance from geometric centre to accel1 (m)
-    float    _y2;            // physical distance from geometric centre to accel2 (m)
+    float    _r1;            // physical distance from geometric centre to accel1 (m)
+    float    _r2;            // physical distance from geometric centre to accel2 (m)
     // float    _fusionGain;   // ACCEL-ONLY
 
     float    _angle         = 0.0f;

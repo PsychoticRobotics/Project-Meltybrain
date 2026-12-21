@@ -98,11 +98,6 @@ bool CrsfReceiver::fetch(uint16_t channels[CRSF_NUM_CHANNELS], CrsfStatus* statu
     return gotRcFrame;
 }
 
-uint16_t CrsfReceiver::channel(uint8_t ch) const {
-    if (ch < 1 || ch > CRSF_NUM_CHANNELS) return RC_MID;
-    return _channels[ch - 1];
-}
-
 bool CrsfReceiver::isLost() const {
     return (_lastFrameMs == 0) ||
            ((millis() - _lastFrameMs) >= CRSF_FAILSAFE_TIMEOUT_MS);

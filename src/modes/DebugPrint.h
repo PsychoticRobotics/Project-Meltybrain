@@ -13,8 +13,8 @@ class MotorManager;
 void debugCountLoop();
 
 // Raw + filtered accelerometer readings, angle and ω while the radio link is
-// lost (the robot is still and safe to probe). Filters update every call;
-// printing is limited to 100 Hz so it doesn't slow the loop.
+// lost (the robot is still and safe to probe). Filters update on each new
+// sample; printing is limited to 100 Hz so it doesn't slow the loop.
 void debugRadioLost(AccelerometerManager& accel, HeadingEstimator& estimator);
 
 // Once-a-second status while armed: loop rate, DShot interrupt counts, RC

@@ -9,77 +9,58 @@
 #endif
 #include "AccelCalibration.h"
 #include "Config.h"
-
-// Minimal 3-component double vector — replaces Eigen::Vector3d so we don't
-// have to pull in Eigen and fight Arduino's B0/B1/F macro collisions.
-struct Vec3d {
-    double _x = 0.0, _y = 0.0, _z = 0.0;
-    Vec3d() = default;
-    Vec3d(double x, double y, double z) : _x(x), _y(y), _z(z) {}
-    double&       x()       { return _x; }
-    double&       y()       { return _y; }
-    double&       z()       { return _z; }
-    const double& x() const { return _x; }
-    const double& y() const { return _y; }
-    const double& z() const { return _z; }
-    Vec3d operator+(const Vec3d& o) const { return {_x+o._x, _y+o._y, _z+o._z}; }
-    Vec3d operator*(double s)       const { return {_x*s,    _y*s,    _z*s};    }
-};
+#include "Vec3.h"
 
 class Accelerometer {
 public:
     bool initialized = false;
 
     bool init(int addr, uint8_t* idOut = nullptr);  // false if the chip doesn't answer
-    Vec3d fetch();
-    void setAdjustment(Vec3d offset, Vec3d scale);
+    Vec3 fetch();                                   // one I2C read, in g
 private:
     LIS331 base;
-    Vec3d _offset{0, 0, 0};
-    Vec3d _scale{1, 1, 1};
 };
 
 class AccelerometerManager {
 public:
     void init(int addr1, int addr2);
-    void init(int addr);
-    void setAdjustments(Vec3d offset1, Vec3d scale1,
-                        Vec3d offset2, Vec3d scale2);
 
     /**
      * Attach a runtime calibration manager.  Once attached, refresh() applies
-     * calibration corrections to the separation axis (y) of each sensor's
-     * individual cache before computing the average.
+     * its corrections to each sensor's reading.
      * Call from setup() after accelCal.load().
      */
     void attachCalibration(AccelCalibrationManager* cal) { _cal = cal; }
 
-    /** Read sensors once and cache — call at the start of each loop. */
-    void refresh();
+    /**
+     * Call every loop. Reads both sensors only when the chips can have a new
+     * sample (they make one per ms); otherwise keeps the cached readings.
+     */
+    void refresh(uint32_t now_us);
+
+    /** True if the last refresh() call read new samples. */
+    bool fresh() const { return _fresh; }
 
     /** True when both accelerometers are present and initialised. */
     bool isDual()   const { return accel1.initialized && accel2.initialized; }
     bool isAccel1() const { return accel1.initialized; }
     bool isAccel2() const { return accel2.initialized; }
 
-    // ── Average-of-both (or single) readings ──────────────────────────────
-    Vec3d fetchXYZ();   // calibration-corrected average across sensors
-
-    // ── Per-sensor readings (for differential centre-of-rotation calc) ────
+    // ── Per-sensor readings (cached by refresh()) ─────────────────────────
     // fetchXYZ1/2: calibration applied (use these in the estimator).
     // fetchRawXYZ1/2: before runtime calibration (use when committing cal points).
     // If only one sensor is fitted, sensor-2 variants mirror sensor 1.
-    Vec3d fetchXYZ1();
-    Vec3d fetchXYZ2();
-    Vec3d fetchRawXYZ1() const { return _raw1; }
-    Vec3d fetchRawXYZ2() const { return _raw2; }
+    Vec3 fetchXYZ1()    const { return _cache1; }
+    Vec3 fetchXYZ2()    const { return _cache2; }
+    Vec3 fetchRawXYZ1() const { return _raw1; }
+    Vec3 fetchRawXYZ2() const { return _raw2; }
 
     /**
      * Zero-G offset capture (blocking, ~400 ms). Runs at every boot.
+     * Averages ACCEL_CAL_ZERO_SAMPLES raw samples of all three axes on each
+     * sensor and stores them as the zero offsets via the calibration manager.
      * If any axis averages more than ACCEL_ZERO_MAX_G the capture is rejected
      * and the offsets loaded from EEPROM are kept. Returns true if stored.
-     * Reads ACCEL_CAL_ZERO_SAMPLES raw samples from each sensor's separation
-     * axis (y), averages them, and stores the result via cal.captureZero().
      * The robot MUST be completely stationary during this call.
      * The calibration manager must already be attached (attachCalibration).
      */
@@ -91,11 +72,14 @@ private:
 
     AccelCalibrationManager* _cal = nullptr;  // null = no calibration
 
-    Vec3d _cache {0, 0, 0};  // averaged (or single) — used by fetchXYZ
-    Vec3d _cache1{0, 0, 0};  // accel1 individual reading (calibration applied)
-    Vec3d _cache2{0, 0, 0};  // accel2 individual reading (mirrors _cache1 if not fitted)
-    Vec3d _raw1  {0, 0, 0};  // accel1 before runtime calibration — for fetchRawXYZ1()
-    Vec3d _raw2  {0, 0, 0};  // accel2 before runtime calibration — for fetchRawXYZ2()
+    uint32_t _lastReadUs = 0;
+    bool     _haveRead   = false;  // false until the first read
+    bool     _fresh      = false;
+
+    Vec3 _cache1;  // accel1 reading (calibration applied)
+    Vec3 _cache2;  // accel2 reading (mirrors _cache1 if not fitted)
+    Vec3 _raw1;    // accel1 before runtime calibration
+    Vec3 _raw2;    // accel2 before runtime calibration
 };
 
 #endif //MELTYBRAIN_ACCELEROMETER_H

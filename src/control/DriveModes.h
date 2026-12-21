@@ -14,7 +14,7 @@
 //       wall_dist, wall_bearing
 //   );
 //   if (cmd.isTank) motors.on(cmd.left, cmd.right);
-//   else            melty.move(cmd.ch1_us, cmd.ch2_us, cmd.ch3_us);
+//   else            melty.move(cmd.x, cmd.y, cmd.throttle);
 //
 // Mode is selected by an RC switch on MODE_SELECT_CH (see Config.h).
 
@@ -41,17 +41,17 @@ enum class AutoState : uint8_t {
 // ─── Drive command ────────────────────────────────────────────────────────────
 // Produced by DriveModes::update().
 // isTank == true  → call motors.on(left, right)
-// isTank == false → call melty.move(ch1_us, ch2_us, ch3_us)
+// isTank == false → call melty.move(x, y, throttle)
 
 struct DriveCommand {
     bool  isTank;
     // TANK fields
     float left;          // left  motor command, [-1, 1], already scaled for tank mode
     float right;         // right motor command, [-1, 1], already scaled for tank mode
-    // MELTY fields (raw µs values)
-    float ch1_us;        // lateral channel   (µs, RC_MIN–RC_MAX)
-    float ch2_us;        // forward channel   (µs, RC_MIN–RC_MAX)
-    float ch3_us;        // spin throttle     (µs, RC_MIN–RC_MAX)
+    // MELTY fields
+    float x;             // translation, [-1, 1], + = right
+    float y;             // translation, [-1, 1], + = forward
+    float throttle;      // spin throttle, [0, 1]
 };
 
 // ─── DriveModes ─────────────────────────────────────────────────────────────────
@@ -70,10 +70,6 @@ public:
         float wall_bearing             // bearing to nearest wall (rad)
     );
 
-    RobotMode getMode()  const { return _mode; }
-    AutoState getState() const { return _state; }
-    void      printState()    const;
-
 private:
     // Per-mode handlers
     DriveCommand _tank    (const uint16_t* rc);
@@ -89,12 +85,6 @@ private:
     // mag:     translation magnitude [0, 1]
     // throttle: spin motor throttle  [0, 1]
     static DriveCommand _steer(float bearing, float mag, float throttle);
-
-    // RC ch1/ch2/ch3 passed through to a melty DriveCommand unchanged.
-    static DriveCommand _rcPassthrough(const uint16_t* rc);
-
-    // Map a µs value from (in_lo, in_hi) to [-1, 1], clamped.
-    static float _mapUs(float us, float in_lo, float in_hi);
 
     // State
     RobotMode _mode         = RobotMode::MELTY;

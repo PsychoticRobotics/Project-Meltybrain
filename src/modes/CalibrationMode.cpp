@@ -2,13 +2,17 @@
 #include "Accelerometer.h"
 #include "AccelCalibration.h"
 #include "HeadingEstimator.h"
+#include "Config.h"
 #include <Arduino.h>
 
-// RC channel assignments (0-based indices) — adjust to match your transmitter.
-static constexpr uint8_t CAL_ENTRY_CH  = 8;   // CH9: enter / commit / clear / exit
-static constexpr uint8_t CAL_FACTOR_CH = 0;   // CH1: left/right adjusts the working factor
-static constexpr uint8_t CAL_ZERO_CH   = 1;   // CH2: pull low + hold 2 s → zero-G capture
-static constexpr uint8_t THROTTLE_CH   = 2;   // CH3: must be low to enter
+// Channels: CAL_ENTRY_CH (CH9) enters / commits / clears / exits,
+// STICK_X_CH (CH1) adjusts the working factor, STICK_Y_CH (CH2) pulled back
+// triggers zero-G capture. Thresholds and channel numbers are in Config.h.
+static constexpr uint16_t ZERO_STICK_MAX_US = 1200;  // CH2 "pulled back" for zero-G
+static constexpr uint32_t HOLD_MS           = 2000;  // enter / zero-G / commit / exit
+static constexpr uint32_t CLEAR_HOLD_MS     = 4000;  // clear tables
+static constexpr uint32_t FACTOR_TICK_MS    =   80;  // working-factor nudge rate
+static constexpr uint32_t PRINT_MS          =  500;  // status print interval
 
 CalibrationMode::CalibrationMode(AccelerometerManager& accel,
                                  AccelCalibrationManager& cal,
@@ -19,9 +23,9 @@ CalibrationMode::CalibrationMode(AccelerometerManager& accel,
 bool CalibrationMode::checkEntry(const uint16_t* ch) {
     if (_active) return false;
 
-    if (ch[CAL_ENTRY_CH] > 1700 && ch[THROTTLE_CH] < 1100) {
+    if (ch[CAL_ENTRY_CH] > STICK_HIGH_US && ch[THROTTLE_CH] < THROTTLE_LOW_US) {
         if (_entryStartMs == 0) _entryStartMs = millis();
-        if (millis() - _entryStartMs >= 2000) {
+        if (millis() - _entryStartMs >= HOLD_MS) {
             _active       = true;
             _entryStartMs = 0;
             _saveStartMs  = 0;
@@ -46,16 +50,16 @@ void CalibrationMode::update(const uint16_t* ch) {
     // ── Working-factor adjustment ─────────────────────────────────────────────
     // Rate-limited to ~12 taps/s so one full deflection changes the factor by
     // ~0.06 per second — fast enough to tune but not so fast it overshoots.
-    if (now - _lastFactorTickMs >= 80) {
-        if      (ch[CAL_FACTOR_CH] > 1700) _cal->adjustFactor(+ACCEL_CAL_FACTOR_STEP);
-        else if (ch[CAL_FACTOR_CH] < 1300) _cal->adjustFactor(-ACCEL_CAL_FACTOR_STEP);
+    if (now - _lastFactorTickMs >= FACTOR_TICK_MS) {
+        if      (ch[STICK_X_CH] > STICK_HIGH_US) _cal->adjustFactor(+ACCEL_CAL_FACTOR_STEP);
+        else if (ch[STICK_X_CH] < STICK_LOW_US)  _cal->adjustFactor(-ACCEL_CAL_FACTOR_STEP);
         _lastFactorTickMs = now;
     }
 
     // ── Zero-G capture: CH2 back, held 2 s ───────────────────────────────────
-    if (ch[CAL_ZERO_CH] < 1200) {
-        if (_zeroStartMs == 0)          _zeroStartMs = now;
-        if (now - _zeroStartMs >= 2000) {
+    if (ch[STICK_Y_CH] < ZERO_STICK_MAX_US) {
+        if (_zeroStartMs == 0)             _zeroStartMs = now;
+        if (now - _zeroStartMs >= HOLD_MS) {
             _accel->captureZeroG(_idle); // ~400 ms, robot must be stationary; motors stay serviced
             _cal->resetWorkingFactor();
             _zeroStartMs = UINT32_MAX;   // prevent re-trigger until stick released
@@ -65,26 +69,20 @@ void CalibrationMode::update(const uint16_t* ch) {
     }
 
     // ── Commit / clear: CAL_ENTRY_CH held high ───────────────────────────────
-    if (ch[CAL_ENTRY_CH] > 1700) {
+    if (ch[CAL_ENTRY_CH] > STICK_HIGH_US) {
         _exitStartMs = 0;  // can't exit while holding high
         if (_saveStartMs == 0) _saveStartMs = now;
         uint32_t held = now - _saveStartMs;
 
-        if (held >= 4000 && _saveStartMs != UINT32_MAX) {
+        if (held >= CLEAR_HOLD_MS && _saveStartMs != UINT32_MAX) {
             // 4-second hold → clear all correction tables.
             _cal->clearAllTables();
             _cal->resetWorkingFactor();
             _saveStartMs = UINT32_MAX;   // prevent re-trigger until released
             Serial.println("[CalMode] Tables cleared — zero offsets preserved.");
-        } else if (held >= 2000 && _saveStartMs != UINT32_MAX) {
+        } else if (held >= HOLD_MS && _saveStartMs != UINT32_MAX) {
             // 2-second hold → commit current G readings + workingFactor.
-            Vec3d raw1 = _accel->fetchRawXYZ1();
-            Vec3d raw2 = _accel->fetchRawXYZ2();
-            _cal->commitPoint(
-                (float)raw1.x(), (float)raw2.x(),
-                (float)raw1.y(), (float)raw2.y(),
-                (float)raw1.z(), (float)raw2.z()
-            );
+            _cal->commitPoint(_accel->fetchRawXYZ1(), _accel->fetchRawXYZ2());
             _cal->resetWorkingFactor();
             _saveStartMs = UINT32_MAX;   // prevent re-trigger at 4 s
         }
@@ -93,21 +91,21 @@ void CalibrationMode::update(const uint16_t* ch) {
     }
 
     // ── Exit: CAL_ENTRY_CH held low 2 s ──────────────────────────────────────
-    if (ch[CAL_ENTRY_CH] < 1300) {
+    if (ch[CAL_ENTRY_CH] < STICK_LOW_US) {
         if (_exitStartMs == 0) _exitStartMs = now;
-        if (now - _exitStartMs >= 2000) {
+        if (now - _exitStartMs >= HOLD_MS) {
             _active = false;
             _cal->save(_idle);
             Serial.println("[AccelCal] *** Calibration mode exited — saved to EEPROM. ***");
             _exitStartMs = 0;
             return;
         }
-    } else if (ch[CAL_ENTRY_CH] <= 1700) {
+    } else if (ch[CAL_ENTRY_CH] <= STICK_HIGH_US) {
         _exitStartMs = 0;
     }
 
     // ── Periodic status print (every 500 ms) ─────────────────────────────────
-    if (now - _lastPrintMs >= 500) {
+    if (now - _lastPrintMs >= PRINT_MS) {
         _lastPrintMs = now;
 
         // Drift rate: measures how fast the integrated angle diverges from the
@@ -141,8 +139,8 @@ void CalibrationMode::update(const uint16_t* ch) {
         Serial.printf("[CalMode] factor=%+.4f  ω=%.1frad/s  G0=%+.2fg  G1=%+.2fg\n",
                       _cal->workingFactor(),
                       _estimator->getOmega(),
-                      (float)_accel->fetchXYZ1().x(),
-                      (float)_accel->fetchXYZ2().x());
+                      _accel->fetchXYZ1().x,
+                      _accel->fetchXYZ2().x);
         Serial.println("  [←→]=factor  [CH2 back 2s]=zero-G  [CH9 high 2s]=commit  [CH9 high 4s]=clear  [CH9 low 2s]=exit+save");
     }
 }

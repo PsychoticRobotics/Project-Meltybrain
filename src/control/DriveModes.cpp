@@ -2,16 +2,6 @@
 #include "Receiver.h"
 #include <math.h>
 
-// ─── RC channel µs ranges (CrsfReceiver outputs exactly RC_MIN..RC_MAX) ──────
-static constexpr float CH1_LO = RC_MIN, CH1_HI = RC_MAX;   // lateral
-static constexpr float CH2_LO = RC_MIN, CH2_HI = RC_MAX;   // forward
-static constexpr float CH3_LO = RC_MIN, CH3_HI = RC_MAX;   // throttle
-
-static constexpr float CH1_MID  = (CH1_LO + CH1_HI) * 0.5f;  // 1500
-static constexpr float CH2_MID  = (CH2_LO + CH2_HI) * 0.5f;  // 1500
-static constexpr float CH1_HALF = (CH1_HI - CH1_LO) * 0.5f;  // 500
-static constexpr float CH2_HALF = (CH2_HI - CH2_LO) * 0.5f;  // 500
-
 // AUTO state-machine timings
 static constexpr uint32_t OPP_LOST_MS  = 1500;   // ms — leave ATTACK if opponent unseen
 static constexpr uint32_t EVADE_MIN_MS =  800;   // ms — minimum time spent in EVADE
@@ -66,11 +56,12 @@ DriveCommand DriveModes::update(
 
 
 // ─── TANK ─────────────────────────────────────────────────────────────────────
-// Standard arcade/tank mixer:
-//   forward/back (ch2) = both motors at same speed
-//   left/right   (ch1) = differential turn
+// Arcade mixer:
 //   left  = fwd + turn
 //   right = fwd − turn
+// NOTE: fwd comes from CH1 and turn from CH2, the opposite of melty mode's
+// layout (CH1 = left/right, CH2 = forward/back). Kept as found until it's
+// confirmed on the robot which one is right.
 
 // Mixed stick [-1, 1] → motor command. Inside a small deadband: stop. Past it
 // the command starts at MOTOR_MIN_THROTTLE (Motor::on drops anything lower)
@@ -85,8 +76,8 @@ static float tankOut(float stick) {
 }
 
 DriveCommand DriveModes::_tank(const uint16_t* rc) {
-    float fwd  = _mapUs(rc[0], CH1_LO, CH1_HI);   // forward/backward, [-1, 1]
-    float turn = _mapUs(rc[1], CH2_LO, CH2_HI);   // differential,     [-1, 1]
+    float fwd  = rcStick(rc[STICK_X_CH]);   // CH1, see NOTE above
+    float turn = rcStick(rc[STICK_Y_CH]);   // CH2
 
     DriveCommand cmd = {};
     cmd.isTank = true;
@@ -97,10 +88,15 @@ DriveCommand DriveModes::_tank(const uint16_t* rc) {
 
 
 // ─── MELTY ────────────────────────────────────────────────────────────────────
-// Pure RC pass-through.  melty.move() handles the melty translation timing.
+// Sticks straight through.  melty.move() handles the melty translation timing.
 
 DriveCommand DriveModes::_melty(const uint16_t* rc) {
-    return _rcPassthrough(rc);
+    DriveCommand cmd = {};
+    cmd.isTank   = false;
+    cmd.x        = rcStick(rc[STICK_X_CH]);
+    cmd.y        = rcStick(rc[STICK_Y_CH]);
+    cmd.throttle = rcThrottle(rc[THROTTLE_CH]);
+    return cmd;
 }
 
 
@@ -216,31 +212,9 @@ DriveCommand DriveModes::_steer(float bearing, float mag, float throttle) {
     throttle = fmaxf(0.0f, fminf(1.0f, throttle));
 
     DriveCommand cmd = {};
-    cmd.isTank = false;
-    cmd.ch1_us = CH1_MID + sinf(bearing) * mag * CH1_HALF;   // lateral
-    cmd.ch2_us = CH2_MID + cosf(bearing) * mag * CH2_HALF;   // forward
-    cmd.ch3_us = CH3_LO  + throttle * (CH3_HI - CH3_LO);    // spin
+    cmd.isTank   = false;
+    cmd.x        = sinf(bearing) * mag;   // lateral
+    cmd.y        = cosf(bearing) * mag;   // forward
+    cmd.throttle = throttle;              // spin
     return cmd;
-}
-
-DriveCommand DriveModes::_rcPassthrough(const uint16_t* rc) {
-    DriveCommand cmd = {};
-    cmd.isTank = false;
-    cmd.ch1_us = (float)rc[0];
-    cmd.ch2_us = (float)rc[1];
-    cmd.ch3_us = (float)rc[2];
-    return cmd;
-}
-
-float DriveModes::_mapUs(float us, float in_lo, float in_hi) {
-    float mid  = (in_lo + in_hi) * 0.5f;
-    float half = (in_hi - in_lo) * 0.5f;
-    return fmaxf(-1.0f, fminf(1.0f, (us - mid) / half));
-}
-
-void DriveModes::printState() const {
-    static const char* modeNames[]  = { "TANK", "MELTY", "AUTO" };
-    static const char* stateNames[] = { "IDLE", "SPIN_UP", "SEEK", "ATTACK", "EVADE" };
-    Serial.printf("[Mode] mode=%-8s  state=%s\n",
-                  modeNames[(int)_mode], stateNames[(int)_state]);
 }

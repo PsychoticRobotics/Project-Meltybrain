@@ -17,8 +17,13 @@ void debugRadioLost(AccelerometerManager& accel, HeadingEstimator& estimator) {
         lastLostMs = millis();
         Serial.println("CRSF signal lost.");
     }
-    static float f1x=0,f1y=0,f1z=0, f2x=0,f2y=0,f2z=0;
+    static Vec3 f1, f2;   // low-passed readings
     const float alpha = 0.1f;
+    // Step the filters only on new samples, so they don't slow down when the
+    // loop runs faster than the sensors.
+    auto lowPass = [&](Vec3& f, const Vec3& a) {
+        if (accel.fresh()) f = f + (a - f) * alpha;
+    };
     float angleDeg = estimator.getAngle() * (180.0f / PI);
     float omegaRad = estimator.getOmega();
     // Filters update every loop; printing is limited to 100 Hz so the
@@ -27,23 +32,23 @@ void debugRadioLost(AccelerometerManager& accel, HeadingEstimator& estimator) {
     bool printNow = millis() - lastLostPrintMs >= 10;
     if (printNow) lastLostPrintMs = millis();
     if (accel.isAccel1()) {
-        Vec3d a1 = accel.fetchXYZ1();
-        f1x += alpha*((float)a1.x()-f1x); f1y += alpha*((float)a1.y()-f1y); f1z += alpha*((float)a1.z()-f1z);
+        Vec3 a1 = accel.fetchXYZ1();
+        lowPass(f1, a1);
         if (printNow) {
-        Serial.printf("[Accel1] x=%8.3f y=%8.3f z=%8.3f  lpf=%8.3f %8.3f %8.3f\n", (float)a1.x(), (float)a1.y(), (float)a1.z(), f1x, f1y, f1z);
-        Serial.printf(">A1x:%.3f\n>A1y:%.3f\n>A1z:%.3f\n", (float)a1.x(), (float)a1.y(), (float)a1.z());
-        Serial.printf(">A1xf:%.3f\n>A1yf:%.3f\n>A1zf:%.3f\n", f1x, f1y, f1z);
+            Serial.printf("[Accel1] x=%8.3f y=%8.3f z=%8.3f  lpf=%8.3f %8.3f %8.3f\n", a1.x, a1.y, a1.z, f1.x, f1.y, f1.z);
+            Serial.printf(">A1x:%.3f\n>A1y:%.3f\n>A1z:%.3f\n", a1.x, a1.y, a1.z);
+            Serial.printf(">A1xf:%.3f\n>A1yf:%.3f\n>A1zf:%.3f\n", f1.x, f1.y, f1.z);
         }
     } else if (printNow) {
         Serial.println("[Accel1] NOT FOUND");
     }
     if (accel.isAccel2()) {
-        Vec3d a2 = accel.fetchXYZ2();
-        f2x += alpha*((float)a2.x()-f2x); f2y += alpha*((float)a2.y()-f2y); f2z += alpha*((float)a2.z()-f2z);
+        Vec3 a2 = accel.fetchXYZ2();
+        lowPass(f2, a2);
         if (printNow) {
-        Serial.printf("[Accel2] x=%8.3f y=%8.3f z=%8.3f  lpf=%8.3f %8.3f %8.3f\n", (float)a2.x(), (float)a2.y(), (float)a2.z(), f2x, f2y, f2z);
-        Serial.printf(">A2x:%.3f\n>A2y:%.3f\n>A2z:%.3f\n", (float)a2.x(), (float)a2.y(), (float)a2.z());
-        Serial.printf(">A2xf:%.3f\n>A2yf:%.3f\n>A2zf:%.3f\n", f2x, f2y, f2z);
+            Serial.printf("[Accel2] x=%8.3f y=%8.3f z=%8.3f  lpf=%8.3f %8.3f %8.3f\n", a2.x, a2.y, a2.z, f2.x, f2.y, f2.z);
+            Serial.printf(">A2x:%.3f\n>A2y:%.3f\n>A2z:%.3f\n", a2.x, a2.y, a2.z);
+            Serial.printf(">A2xf:%.3f\n>A2yf:%.3f\n>A2zf:%.3f\n", f2.x, f2.y, f2.z);
         }
     } else if (printNow) {
         Serial.println("[Accel2] NOT FOUND");

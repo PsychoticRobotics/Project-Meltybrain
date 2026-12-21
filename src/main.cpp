@@ -43,10 +43,7 @@ CalibrationMode          calMode(accelerometers, accelCal, estimator, serviceMot
 // IRArenaTracker           arena;
 // #endif
 
-unsigned currentTime = 0;
-
 uint16_t channels[CRSF_NUM_CHANNELS];
-CrsfStatus status;
 
 const int YELLOW_LED_PIN = 5;   // was 8 — pin 8 is DShot ch2 output, moved to free pin 5
 const int GREEN_LED_PIN = 6;
@@ -134,32 +131,29 @@ void loop() {
     debugCountLoop();
 
     motors.service();   // send due DShot frames + read ESC telemetry
-    rc.fetch(channels, &status);
+    rc.fetch(channels);
+
+    // Sensors run on every path (radio lost, calibration, driving).
+    uint32_t currentTime = micros();
+    accelerometers.refresh(currentTime);    // 1. read accelerometers (when a new sample is due)
+    // mag.update(currentTime);             // ACCEL-ONLY
+    estimator.update(currentTime);          // 2. estimate angle + omega from the accelerometers
+
     if (rc.isLost()) {
         arming.reset();   // after the link returns, re-arm with throttle low
-        accelerometers.refresh();
-        // mag.update(micros());   // ACCEL-ONLY
-        estimator.update(micros());
         debugRadioLost(accelerometers, estimator);
-        reportStatus(micros(), nullptr, true);
+        reportStatus(currentTime, nullptr, true);
         return;
     }
 
     // ── Calibration mode (see CalibrationMode.h) ─────────────────────────────
     if (calMode.checkEntry(channels)) arming.reset();   // re-arming after cal mode needs throttle low again
     if (calMode.active()) {
-        accelerometers.refresh();
-        // mag.update(micros());   // ACCEL-ONLY
-        estimator.update(micros());
         calMode.update(channels);
         digitalWrite(GREEN_LED_PIN, HIGH);   // both LEDs on = calibration mode
         digitalWrite(YELLOW_LED_PIN, HIGH);
         return;
     }
-    currentTime = micros();
-    accelerometers.refresh();       // 1. read accelerometer
-    // mag.update(currentTime);        // 2. read magnetometer   ACCEL-ONLY
-    estimator.update(currentTime);  // 2. estimate angle + omega from the accelerometers
 
     // ACCEL-ONLY: IR heading correction disabled
 // #if IR_MODE == 0
@@ -229,7 +223,7 @@ void loop() {
     if (cmd.isTank) {
         motors.on(cmd.left, cmd.right);   // already mixed and scaled by DriveModes
     } else {
-        melty.move(cmd.ch1_us, cmd.ch2_us, cmd.ch3_us);
+        melty.move(cmd.x, cmd.y, cmd.throttle);
     }
 
     debugPeriodic(channels, motors, melty.spinReversed);

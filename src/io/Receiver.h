@@ -22,6 +22,16 @@
 
 #define CRSF_FAILSAFE_TIMEOUT_MS  200   // ms without an RC frame before the link counts as lost
 
+// Receiver µs → stick position in [-1, 1] (RC_MID = 0).
+inline float rcStick(float us) {
+    return constrain((us - RC_MID) / ((RC_MAX - RC_MIN) * 0.5f), -1.0f, 1.0f);
+}
+
+// Receiver µs → throttle in [0, 1].
+inline float rcThrottle(float us) {
+    return constrain((us - RC_MIN) / (float)(RC_MAX - RC_MIN), 0.0f, 1.0f);
+}
+
 // ─── Status ──────────────────────────────────────────────────────────────────
 
 struct CrsfStatus {
@@ -58,12 +68,6 @@ public:
      * @return          true if a new RC-channels frame was decoded this call.
      */
     bool fetch(uint16_t channels[CRSF_NUM_CHANNELS], CrsfStatus* status = nullptr);
-
-    /**
-     * Convenience: read a single channel by 1-based index.
-     * Returns RC_MID for out-of-range indices.
-     */
-    uint16_t channel(uint8_t ch) const;
 
     /** True when no valid frame has arrived within CRSF_FAILSAFE_TIMEOUT_MS. */
     bool isLost() const;

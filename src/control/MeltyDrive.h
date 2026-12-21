@@ -9,17 +9,15 @@ class MeltyDrive {
 public:
     MeltyDrive(HeadingEstimator& estimator, MotorManager& motors);
 
-    void move(float channel1, float channel2, float channel3);
-    bool isWithinHalfTurn(double theta, double direction);
+    // x, y:     translation stick, each in [-1, 1] (x = right, y = forward)
+    // throttle: spin throttle in [0, 1]
+    void move(float x, float y, float throttle);
 
-    double theta        = 0.0f;   // robot's orientation angle in radians
-    bool   spinReversed = false;  // true = CCW, false = CW
+    bool spinReversed = false;  // true = CCW, false = CW
 
 private:
-    void updateTheta();   // reads latest angle from estimator
-
     HeadingEstimator* _estimator;
-    MotorManager*   _motors;
+    MotorManager*     _motors;
 };
 
 #endif // MELTYBRAIN_MELTY_DRIVE_H

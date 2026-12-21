@@ -15,13 +15,29 @@
 // Common sizes: 8 ft = 2.44 m, 12 ft = 3.66 m, 16 ft = 4.88 m.
 #define ARENA_SIZE_M  2.44f
 
+// ─── Sticks ───────────────────────────────────────────────────────────────────
+// 0-based channel indices (channels[0] = CH1).
+#define STICK_X_CH           0           // CH1: melty translation left/right
+#define STICK_Y_CH           1           // CH2: melty translation forward/back
+#define THROTTLE_CH          2           // CH3: spin throttle
+// Throttle below this counts as "low": needed to arm (see below) and to enter
+// calibration mode.
+#define THROTTLE_LOW_US   1100
+// A stick or switch above STICK_HIGH_US / below STICK_LOW_US counts as pushed
+// high / low (calibration-mode gestures).
+#define STICK_HIGH_US     1700
+#define STICK_LOW_US      1300
+
 // ─── Arm / Disarm ─────────────────────────────────────────────────────────────
 // CH5 (channels[4]): below threshold = disarmed (motors silenced).
 #define ARM_CH               4           // 0-based channel index (CH5)
 #define ARM_THRESHOLD     1500           // µs: below = disarmed, above = armed
-// Arming also needs the throttle (CH3) below this when the switch turns on, or
-// after a radio dropout, so the robot never spins up the moment it's armed.
-#define ARM_THROTTLE_MAX_US  1100
+// Arming also needs the throttle below THROTTLE_LOW_US when the switch turns
+// on, or after a radio dropout, so the robot never spins up the moment it's armed.
+
+// ─── Calibration mode ─────────────────────────────────────────────────────────
+// CH9 (channels[8]) enters, commits, clears and exits — see modes/CalibrationMode.h.
+#define CAL_ENTRY_CH         8           // 0-based channel index (CH9)
 
 // ─── Control mode selection ───────────────────────────────────────────────────
 // Wire a 3-position switch to CH6 (channels[5]) (~1000 / ~1500 / ~2000 µs):
@@ -47,9 +63,11 @@
 #define SPIN_DIR_THRESHOLD 1500          // µs
 
 // ─── Lowest motor command ─────────────────────────────────────────────────────
-// Motor::on() drops commands below 48/999 (≈4.8%) to avoid 3D-mode startup
-// failures, so the ESC keeps its previous command. In melty mode the low-side
-// motor is never commanded below this, so it actually slows each half-turn.
+// Motor::on() drops DShot commands below MOTOR_DEADBAND_CMD (of 999) to avoid
+// 3D-mode startup failures, so the ESC keeps its previous command. In melty
+// mode the low-side motor is never commanded below MOTOR_MIN_THROTTLE, so it
+// actually slows each half-turn. Motors.cpp checks that the two agree.
+#define MOTOR_DEADBAND_CMD  48
 #define MOTOR_MIN_THROTTLE  0.05f
 
 // ─── Tank drive power scale ───────────────────────────────────────────────────
