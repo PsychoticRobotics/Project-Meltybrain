@@ -20,7 +20,7 @@
 #define RC_MID                  1500
 #define RC_MAX                  2000
 
-#define CRSF_FAILSAFE_TIMEOUT_MS  500   // ms before link is considered lost
+#define CRSF_FAILSAFE_TIMEOUT_MS  200   // ms without an RC frame before the link counts as lost
 
 // ─── Status ──────────────────────────────────────────────────────────────────
 

@@ -58,6 +58,7 @@
 // ─── AUTO mode tuning ─────────────────────────────────────────────────────────
 #define SPIN_UP_OMEGA     150.0f   // rad/s — "at operating speed" threshold
 #define MIN_DRIVE_OMEGA    30.0f   // rad/s — below this, melty translation is unreliable
+                                   //         (also sets the telemetry SPINNING flag)
 #define WALL_AVOID_DIST    0.4f    // m — begin wall avoidance within this distance
 #define WALL_SAFE_DIST     0.7f    // m — wall considered safe again beyond this
 #define ATTACK_THROTTLE    1.0f    // AUTO: spin throttle [0-1] in ATTACK state

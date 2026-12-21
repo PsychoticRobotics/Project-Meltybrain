@@ -92,8 +92,9 @@ void AccelerometerManager::setAdjustments(
 }
 
 // Read sensors once and cache the result. Call at the start of each loop iteration.
-// If a calibration manager is attached, the separation axis (y) of each
-// individual cache is corrected before computing the average.
+// If a calibration manager is attached, each sensor's reading is corrected
+// before averaging: the separation axis (x) gets the zero offset and gain
+// table, y and z get the zero offset only.
 void AccelerometerManager::refresh() {
     if (!accel1.initialized) return;
 
