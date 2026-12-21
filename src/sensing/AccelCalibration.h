@@ -128,7 +128,7 @@ public:
      * Write current calibration to EEPROM.  Call when exiting calibration mode.
      * EEPROM.put() is used throughout — multi-byte safe, no PotatoMelt float bug.
      */
-    void save();
+    void save(void (*idle)() = nullptr);   // idle() runs between byte writes
 
     /**
      * Clear all calibration data and return to neutral defaults.

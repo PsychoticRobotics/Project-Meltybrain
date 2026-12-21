@@ -141,7 +141,7 @@ Vec3d AccelerometerManager::fetchXYZ2() { return _cache2; }
 // the cached / calibrated path so the capture is self-consistent), averages them,
 // and stores the result via the attached calibration manager.
 // The robot MUST be stationary during this call.
-bool AccelerometerManager::captureZeroG() {
+bool AccelerometerManager::captureZeroG(void (*idle)()) {
     if (!accel1.initialized || !_cal) return false;
 
     Serial.println("[AccelCal] Capturing zero-G — keep robot still for ~400 ms...");
@@ -160,7 +160,12 @@ bool AccelerometerManager::captureZeroG() {
         sumX0 += (float)r0.x();  sumX1 += (float)r1.x();
         sumY0 += (float)r0.y();  sumY1 += (float)r1.y();
         sumZ0 += (float)r0.z();  sumZ1 += (float)r1.z();
-        delay(2);  // ~2 ms per sample → 200 samples ≈ 400 ms total
+        // ~2 ms per sample → 200 samples ≈ 400 ms total. Run the idle hook
+        // while waiting so the caller can keep the motors serviced.
+        uint32_t t0 = micros();
+        while (micros() - t0 < 2000) {
+            if (idle) idle();
+        }
     }
 
     float n = (float)ACCEL_CAL_ZERO_SAMPLES;

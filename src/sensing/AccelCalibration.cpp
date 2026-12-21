@@ -66,17 +66,29 @@ void AccelCalibrationManager::load() {
     }
 }
 
-void AccelCalibrationManager::save() {
-    // EEPROM.put() handles multi-byte writes correctly — unlike EEPROM.write()
-    // which only writes a single byte and would corrupt float fields.
-    EEPROM.write(ADDR_SENTINEL,     ACCEL_CAL_SENTINEL_A);
-    EEPROM.write(ADDR_SENTINEL + 1, ACCEL_CAL_SENTINEL_B);
-    EEPROM.put(ADDR_CAL0,  _cal [0]);
-    EEPROM.put(ADDR_CAL1,  _cal [1]);
-    EEPROM.put(ADDR_CALY0, _calY[0]);
-    EEPROM.put(ADDR_CALY1, _calY[1]);
-    EEPROM.put(ADDR_CALZ0, _calZ[0]);
-    EEPROM.put(ADDR_CALZ1, _calZ[1]);
+// Same as EEPROM.put() (only changed bytes are written), but runs idle()
+// after each byte. On Teensy 4 every changed byte is a flash write, so a full
+// save can take a long time; this keeps the caller's motor frames going.
+template <typename T>
+static void putWithIdle(int addr, const T& value, void (*idle)()) {
+    const uint8_t* p = (const uint8_t*)&value;
+    for (size_t i = 0; i < sizeof(T); i++) {
+        EEPROM.update(addr + i, p[i]);
+        if (idle) idle();
+    }
+}
+
+void AccelCalibrationManager::save(void (*idle)()) {
+    putWithIdle(ADDR_CAL0,  _cal [0], idle);
+    putWithIdle(ADDR_CAL1,  _cal [1], idle);
+    putWithIdle(ADDR_CALY0, _calY[0], idle);
+    putWithIdle(ADDR_CALY1, _calY[1], idle);
+    putWithIdle(ADDR_CALZ0, _calZ[0], idle);
+    putWithIdle(ADDR_CALZ1, _calZ[1], idle);
+    // Sentinel last, so a save cut short by a power loss reads back as
+    // "stale" (neutral defaults) instead of half-written tables.
+    EEPROM.update(ADDR_SENTINEL,     ACCEL_CAL_SENTINEL_A);
+    EEPROM.update(ADDR_SENTINEL + 1, ACCEL_CAL_SENTINEL_B);
     _dirty = false;
 
     Serial.printf("[AccelCal] Saved to EEPROM (%u + %u correction pts).\n",

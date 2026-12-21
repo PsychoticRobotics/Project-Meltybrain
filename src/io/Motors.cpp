@@ -33,6 +33,16 @@ void MotorManager::init() {
     motor2.init(1);
 }
 
+// Sends any DShot frames that are due and reads ESC telemetry. Call at least
+// every few ms: if it isn't called for 250 ms, teensyshot marks the ESCs
+// disarmed and only a reboot re-arms them. Drains all pending tics in case
+// the caller was late.
+void MotorManager::service() {
+    for (int n = 0; n < 250; n++) {
+        if (ESCCMD_tic() != ESCCMD_TIC_OCCURED) break;
+    }
+}
+
 void MotorManager::on(float throttle) {
     motor1.on(throttle);
     motor2.on(throttle);

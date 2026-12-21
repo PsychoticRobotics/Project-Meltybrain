@@ -24,9 +24,12 @@ class HeadingEstimator;
 // commit (2 s) and clear (4 s) timers start. Release it after entering.
 class CalibrationMode {
 public:
+    // idle() is called during the slow steps (zero-G capture, EEPROM save)
+    // so the caller can keep the motors serviced.
     CalibrationMode(AccelerometerManager& accel,
                     AccelCalibrationManager& cal,
-                    HeadingEstimator& estimator);
+                    HeadingEstimator& estimator,
+                    void (*idle)() = nullptr);
 
     // Watches for the entry gesture. Returns true on the loop it enters.
     bool checkEntry(const uint16_t* ch);
@@ -40,6 +43,7 @@ private:
     AccelerometerManager*    _accel;
     AccelCalibrationManager* _cal;
     HeadingEstimator*        _estimator;
+    void                   (*_idle)();
 
     bool     _active           = false;
     uint32_t _entryStartMs     = 0;  // when the entry gesture started

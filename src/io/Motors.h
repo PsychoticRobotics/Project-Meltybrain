@@ -15,6 +15,7 @@ private:
 class MotorManager {
 public:
     void init();                                        // arm both ESCs
+    void service();                                     // send due DShot frames — call often
     void on(float throttle);                            // both motors, -1.0 to 1.0
     void on(float throttle1, float throttle2);          // individual, -1.0 to 1.0
 

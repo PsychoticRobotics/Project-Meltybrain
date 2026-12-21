@@ -12,8 +12,9 @@ static constexpr uint8_t THROTTLE_CH   = 2;   // CH3: must be low to enter
 
 CalibrationMode::CalibrationMode(AccelerometerManager& accel,
                                  AccelCalibrationManager& cal,
-                                 HeadingEstimator& estimator)
-    : _accel(&accel), _cal(&cal), _estimator(&estimator) {}
+                                 HeadingEstimator& estimator,
+                                 void (*idle)())
+    : _accel(&accel), _cal(&cal), _estimator(&estimator), _idle(idle) {}
 
 bool CalibrationMode::checkEntry(const uint16_t* ch) {
     if (_active) return false;
@@ -55,7 +56,7 @@ void CalibrationMode::update(const uint16_t* ch) {
     if (ch[CAL_ZERO_CH] < 1200) {
         if (_zeroStartMs == 0)          _zeroStartMs = now;
         if (now - _zeroStartMs >= 2000) {
-            _accel->captureZeroG();      // blocking ~400 ms, robot must be stationary
+            _accel->captureZeroG(_idle); // ~400 ms, robot must be stationary; motors stay serviced
             _cal->resetWorkingFactor();
             _zeroStartMs = UINT32_MAX;   // prevent re-trigger until stick released
         }
@@ -96,7 +97,7 @@ void CalibrationMode::update(const uint16_t* ch) {
         if (_exitStartMs == 0) _exitStartMs = now;
         if (now - _exitStartMs >= 2000) {
             _active = false;
-            _cal->save();
+            _cal->save(_idle);
             Serial.println("[AccelCal] *** Calibration mode exited — saved to EEPROM. ***");
             _exitStartMs = 0;
             return;

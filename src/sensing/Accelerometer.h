@@ -83,7 +83,7 @@ public:
      * The robot MUST be completely stationary during this call.
      * The calibration manager must already be attached (attachCalibration).
      */
-    bool captureZeroG();
+    bool captureZeroG(void (*idle)() = nullptr);   // idle() runs while it waits between samples
 
 private:
     Accelerometer accel1;

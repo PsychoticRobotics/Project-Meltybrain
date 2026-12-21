@@ -5,7 +5,6 @@
 // #include "Magnetometer.h"   ACCEL-ONLY: magnetometer disabled
 #include "HeadingEstimator.h"
 #include "Motors.h"
-#include <ESCCMD.h>
 #include "Receiver.h"
 #include "MeltyDrive.h"
 #include "Telemetry.h"
@@ -32,7 +31,10 @@ MeltyDrive               melty(estimator, motors);
 Telemetry                telemetry(estimator, motors);
 DriveModes               driveModes;
 Arming                   arming;
-CalibrationMode          calMode(accelerometers, accelCal, estimator);
+// Calibration mode's slow steps (zero-G capture, EEPROM save) call this while
+// they wait, so DShot frames keep going and the ESCs stay armed.
+static void serviceMotors() { motors.service(); }
+CalibrationMode          calMode(accelerometers, accelCal, estimator, serviceMotors);
 // ACCEL-ONLY: IR disabled
 // #if IR_MODE == 0
 // IRBeaconTracker          beacons;
@@ -131,12 +133,7 @@ void setup() {
 void loop() {
     debugCountLoop();
 
-    // Drain all pending DShot tics. Calling tic() once per loop is insufficient
-    // when the loop runs slower than the 1 kHz timer — tic_pend accumulates and
-    // the ESCCMD watchdog (250 missed tics = 250 ms) disarms the ESCs.
-    for (int ticN = 0; ticN < 250; ticN++) {
-        if (ESCCMD_tic() != ESCCMD_TIC_OCCURED) break;
-    }
+    motors.service();   // send due DShot frames + read ESC telemetry
     rc.fetch(channels, &status);
     if (rc.isLost()) {
         arming.reset();   // after the link returns, re-arm with throttle low

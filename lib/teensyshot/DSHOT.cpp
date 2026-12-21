@@ -333,6 +333,25 @@ int DSHOT_send( uint16_t *cmd, uint8_t *tlm ) {
   int       i, j;
   uint16_t  data;
 
+#if defined(__IMXRT1062__) // teensy 4.0
+  // The previous frame's DMA must finish before its buffer is rewritten.
+  // Instead of waiting after every frame, wait here only if this call comes
+  // within one frame time of the last one (callers normally space frames
+  // by >= 50 us, so this almost never waits).
+  static uint32_t last_start_us = 0;
+  static uint8_t  dma_error     = 0;
+  const uint32_t  frame_us = ( DSHOT_BT_DURATION * ( DSHOT_DMA_LENGTH + DSHOT_DMA_MARGIN ) ) / 1000;
+  uint32_t since_start = micros( ) - last_start_us;
+  if ( since_start < frame_us ) {
+    delayMicroseconds( frame_us - since_start );
+  }
+
+  // Check the previous frame's DMA for errors now that it has finished.
+  for ( i = 0; i < DSHOT_n; i++ ) {
+    if ( dma[i].error( ) ) dma_error = 1;
+  }
+#endif
+
   // Initialize DMA buffers
   for ( i = 0; i < DSHOT_n; i++ ) {
 
@@ -383,10 +402,21 @@ int DSHOT_send( uint16_t *cmd, uint8_t *tlm ) {
 
 #endif
 
+#if defined(__IMXRT1062__) // teensy 4.0
+
+  last_start_us = micros( );
+
+  // Report a DMA error from the previous frame (checked at the top).
+  if ( dma_error ) {
+    dma_error = 0;
+    return DSHOT_ERROR_DMA;
+  }
+  return 0;
+
+#else // teensy 3.5
+
   // Wait the theoretical time needed by DMA + some margin
   delayMicroseconds( (unsigned int)( ( DSHOT_BT_DURATION * ( DSHOT_DMA_LENGTH + DSHOT_DMA_MARGIN ) ) / 1000 ) );
-
-#if !defined(__IMXRT1062__) // teensy 3.5
 
   // Check if FMT0 was disabled by the DMA ISR
   // Check only bits 3 and 4: non null if a clock source is set

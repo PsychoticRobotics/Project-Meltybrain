@@ -17,6 +17,11 @@ Telemetry::Telemetry(HeadingEstimator& estimator,
 
 void Telemetry::init() {
     Serial4.begin(TELEM_BAUD);
+    // The core's TX buffer is 40 bytes but a frame is 60, so write() would
+    // wait for the UART to drain (~0.2 ms each frame). Room for two frames
+    // means write() just copies and returns.
+    static uint8_t txExtra[2 * (3 + sizeof(TelemetryPacket))];
+    Serial4.addMemoryForWrite(txExtra, sizeof(txExtra));
 }
 
 void Telemetry::update(uint32_t t_us, const uint16_t* channels, bool rcLost) {

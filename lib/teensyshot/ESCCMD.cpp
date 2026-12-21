@@ -54,6 +54,8 @@ HardwareSerial*     ESCCMD_serial[ESCCMD_NB_UART] = {       // Array of Serial o
                                                 &Serial5,
                                                 &Serial6 };
 uint8_t             ESCCMD_bufferTlm[ESCCMD_NB_UART][ESCCMD_TLM_LENGTH];
+uint8_t             ESCCMD_resync[ESCCMD_MAX_ESC];          // 1 = discarding telemetry bytes after a CRC error
+uint32_t            ESCCMD_resync_us[ESCCMD_MAX_ESC];       // micros() when the last byte was discarded
 
 // HardwareSerial::clear() was removed in newer Teensyduino cores.
 // This helper drains the RX FIFO by reading until empty, which is equivalent.
@@ -860,6 +862,20 @@ uint8_t *ESCCMD_read_packet( uint8_t i )  {
     return ESCCMD_bufferTlm[i];
   }
   #else
+  // After a CRC error, discard bytes until the line has been quiet for 2 byte
+  // times, so the next packet starts on a packet boundary.
+  if ( ESCCMD_resync[i] ) {
+    if ( ESCCMD_serial[i]->available( ) ) {
+      ESCCMD_flush_rx( i );
+      ESCCMD_resync_us[i] = micros( );
+      return NULL;
+    }
+    if ( micros( ) - ESCCMD_resync_us[i] < 2 * ESCCMD_TLM_BYTE_TIME ) {
+      return NULL;
+    }
+    ESCCMD_resync[i] = 0;
+  }
+
   // Read all bytes in rx buffer up to packet length
   while ( ( ESCCMD_serial[i]->available( ) ) && 
           ( buffer_idx[i] < ESCCMD_TLM_LENGTH ) ) {
@@ -913,12 +929,12 @@ int ESCCMD_extract_packet_data( uint8_t i )  {
       ESCCMD_last_error[i] = ESCCMD_ERROR_TLM_CRCMAX;
     }
     
-    // Flush UART incoming buffer
-    // If ESC is transmitting, need to wait for some byte(s) to come in
-    do {
-      ESCCMD_flush_rx( i );
-      delayMicroseconds( ESCCMD_TLM_BYTE_TIME * 2 );
-    } while ( ESCCMD_serial[i]->available( ) );
+    // Flush UART incoming buffer. If the ESC is still transmitting, more
+    // bytes are on the way: ESCCMD_read_packet keeps discarding until the
+    // line has been quiet for 2 byte times (this used to busy-wait here).
+    ESCCMD_flush_rx( i );
+    ESCCMD_resync[i]    = 1;
+    ESCCMD_resync_us[i] = micros( );
     
     // Reset pending packet counter
     ESCCMD_tlm_pend[i] = 0;
@@ -1115,6 +1131,16 @@ int ESCCMD_tic( void )  {
       tlm_req[i] = tlm_frame ? ESCCMD_tlm[i] : 0;
     }
 
+    // Keep at least ESCCMD_CMD_DELAY between frames. Frames are normally
+    // 1 ms apart, so this only waits when catching up on missed tics
+    // (it used to wait ESCCMD_CMD_DELAY after every frame).
+    static uint32_t last_send_us = 0;
+    uint32_t since_last = micros( ) - last_send_us;
+    if ( since_last < ESCCMD_CMD_DELAY ) {
+      delayMicroseconds( ESCCMD_CMD_DELAY - since_last );
+    }
+    last_send_us = micros( );
+
     // Send current command
     if ( DSHOT_send( ESCCMD_cmd, tlm_req ) ) {
       for ( i = 0; i < ESCCMD_n; i++ )  {
@@ -1122,7 +1148,6 @@ int ESCCMD_tic( void )  {
       }
     }
     else  {
-      delayMicroseconds( ESCCMD_CMD_DELAY );
   
       // Update telemetry packet pending counter
       for ( i = 0; i < ESCCMD_n; i++ )  {
